@@ -142,6 +142,27 @@ export default function PartnerFormPage() {
     )
   }
 
+  if (submission.status !== 'Form Shared') {
+    return (
+      <div>
+        <Breadcrumb items={[{ label: 'Partnership Onboarding', to: '/partner-onboarding' }, 'Partner Form']} />
+        <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-slate-200 bg-white p-8 text-center">
+          <h1 className="text-2xl font-bold text-slate-900">Partner Form Already Submitted</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            This form is read-only while Procurement reviews the returned information.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/partner-onboarding')}
+            className="mt-6 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            Back to Partnership Onboarding
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div>
       <Breadcrumb items={[{ label: 'Partnership Onboarding', to: '/partner-onboarding' }, 'Partner Form']} />
@@ -162,7 +183,7 @@ export default function PartnerFormPage() {
         </button>
       </div>
 
-      {submission.status === 'Resubmission Requested' && submission.rejectionReason && (
+      {submission.status === 'Form Shared' && submission.rejectionReason && (
         <div className="mt-4 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
           <div>

@@ -1,10 +1,6 @@
-export type PartnerOnboardingStatus =
-  | 'Invited'
-  | 'Resubmission Requested'
-  | 'Pending'
-  | 'In Review'
-  | 'Approved'
-  | 'Rejected'
+import type { OnboardingStatus } from './onboarding'
+
+export type PartnerOnboardingStatus = OnboardingStatus
 
 export type LocationOfIncorporation = 'Local' | 'Foreign'
 
@@ -27,6 +23,8 @@ export interface PartnerSubmission {
   businessUnit?: string
   submittedDate: string
   submittedLabel: string
+  formSharedDate?: string
+  formSharedLabel?: string
   status: PartnerOnboardingStatus
   rejectionReason?: string
   initiatorDetails?: PartnerInitiatorDetails

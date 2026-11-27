@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { AlertTriangle, Clock, ExternalLink } from 'lucide-react'
+import { AlertTriangle, ExternalLink } from 'lucide-react'
 import Breadcrumb from '../components/Breadcrumb'
 import PartnerStatusBadge from '../components/PartnerStatusBadge'
 import DocumentCategoryCard from '../components/DocumentCategoryCard'
@@ -271,8 +271,52 @@ function PartnerSubmissionReview() {
 
   if (currentUser.role === 'Initiator - Procurement') {
     const canSubmitInitiatorForm =
-      submission.status === 'Pending' && isPartnerInitiatorDetailsComplete(initiatorDetails)
-    const initiatorReadOnly = submission.status !== 'Pending'
+      submission.status === 'Form Returned' && isPartnerInitiatorDetailsComplete(initiatorDetails)
+    const initiatorReadOnly = submission.status !== 'Form Returned'
+
+    if (submission.status === 'Form Shared') {
+      return (
+        <div>
+          <Breadcrumb items={[{ label: 'Partnership Onboarding', to: '/partner-onboarding' }, 'View']} />
+          <div className="mt-3 flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-slate-900">{submission.partnerName}</h1>
+              <p className="mt-1 text-slate-500">Partner ID: {submission.partnerId}</p>
+            </div>
+            <PartnerStatusBadge status={submission.status} />
+          </div>
+          <div className="mt-5 grid gap-5 rounded-2xl border border-slate-200 bg-white p-6 sm:grid-cols-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Partner Name</p>
+              <p className="mt-1 font-semibold text-slate-900">{submission.partnerName}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Email Address</p>
+              <p className="mt-1 font-semibold text-slate-900">{submission.partnerEmail ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Form Shared</p>
+              <p className="mt-1 font-semibold text-slate-900">
+                {submission.formSharedLabel ?? submission.submittedLabel}
+              </p>
+            </div>
+          </div>
+          {submission.rejectionReason && (
+            <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
+              <p className="font-semibold">Information requested for re-submission</p>
+              <p className="mt-1">{submission.rejectionReason}</p>
+            </div>
+          )}
+          <Link
+            to={`/partner-onboarding/${submission.id}/partner-form`}
+            className="mt-5 inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            {submission.rejectionReason ? 'Open Partner Re-submission Form' : 'Open Partner Form'}
+            <ExternalLink className="h-4 w-4" />
+          </Link>
+        </div>
+      )
+    }
 
     return (
       <div>
@@ -313,41 +357,15 @@ function PartnerSubmissionReview() {
 
         {initiatorTab === 'documents' && (
           <>
-            {submission.status === 'Invited' && (
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-violet-200 bg-violet-50 px-5 py-4 text-sm text-violet-800">
-                <div className="flex items-center gap-3">
-                  <Clock className="h-5 w-5 shrink-0 text-violet-600" />
-                  <span>
-                    Invitation sent to <span className="font-semibold">{submission.partnerEmail}</span>. Waiting for the
-                    partner to populate the required information.
-                  </span>
-                </div>
-                <Link
-                  to={`/partner-onboarding/${submission.id}/partner-form`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
-                >
-                  Open Partner Form
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-            )}
-
-            {submission.status === 'Resubmission Requested' && (
+            {submission.status === 'Form Returned' && submission.rejectionReason && (
               <div className="mt-4 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
                   <div>
-                    <p className="font-semibold">Information Rejected — Awaiting Partner Re-submission</p>
+                    <p className="font-semibold">Partner information returned for completion</p>
                     {submission.rejectionReason && <p className="mt-1">{submission.rejectionReason}</p>}
                   </div>
                 </div>
-                <Link
-                  to={`/partner-onboarding/${submission.id}/partner-form`}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-                >
-                  Partner Re-submission Form
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </Link>
               </div>
             )}
 
@@ -378,8 +396,8 @@ function PartnerSubmissionReview() {
               </div>
             </div>
 
-            {(submission.status === 'Pending' ||
-              submission.status === 'In Review' ||
+            {(submission.status === 'Form Returned' ||
+              submission.status === 'Pending' ||
               submission.status === 'Approved' ||
               submission.status === 'Rejected') && (
               <PartnerInitiatorDetailsForm
@@ -389,7 +407,7 @@ function PartnerSubmissionReview() {
               />
             )}
 
-            {submission.status === 'Pending' && (
+            {submission.status === 'Form Returned' && (
               <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
@@ -436,6 +454,52 @@ function PartnerSubmissionReview() {
           title={successOverride?.title ?? actionCopy[action].successTitle}
           message={successOverride?.message ?? actionCopy[action].successMessage}
         />
+      </div>
+    )
+  }
+
+  if (
+    (currentUser.isReviewer || currentUser.isGroupHead) &&
+    (submission.status === 'Form Shared' || submission.status === 'Form Returned')
+  ) {
+    const formReturned = submission.status === 'Form Returned'
+    return (
+      <div>
+        <Breadcrumb items={[{ label: 'Partnership Onboarding', to: '/partner-onboarding' }, 'View']} />
+        <div className="mt-3 flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold text-slate-900">{submission.partnerName}</h1>
+            <p className="mt-1 text-slate-500">Partner ID: {submission.partnerId}</p>
+          </div>
+          <PartnerStatusBadge status={submission.status} />
+        </div>
+        <p className="mt-5 rounded-xl border border-slate-200 bg-white px-5 py-4 text-sm text-slate-600">
+          {formReturned
+            ? 'The partner has returned the form. Procurement must complete Partnership Engagement Details and submit the case before assessment begins.'
+            : 'The form has been shared with the partner. Assessment will begin after the partner returns the form and Procurement submits the case.'}
+        </p>
+        {formReturned && (
+          <>
+            <VendorQualificationFormCard
+              form={qualificationForm}
+              title="Partner Onboarding & Qualification Form"
+              submittedBadgeLabel="Submitted by Partner"
+            />
+            <div className="mt-5 rounded-2xl border border-slate-200 bg-white px-6">
+              <h2 className="border-b border-slate-200 py-4 text-lg font-bold text-slate-900">Supporting Documents</h2>
+              <div className="divide-y divide-slate-200">
+                {documentCategories.map((category) => (
+                  <DocumentCategoryCard
+                    key={category.title}
+                    category={category}
+                    vendorId={submission.partnerId}
+                    canEditExpiry
+                  />
+                ))}
+              </div>
+            </div>
+          </>
+        )}
       </div>
     )
   }

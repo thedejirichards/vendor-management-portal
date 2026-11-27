@@ -14,9 +14,9 @@ const PAGE_SIZE = 5
 
 type TabKey = 'current' | 'historical' | 'invited'
 
-const CURRENT_STATUSES: PartnerOnboardingStatus[] = ['Pending', 'In Review', 'Resubmission Requested']
+const CURRENT_STATUSES: PartnerOnboardingStatus[] = ['Form Shared', 'Form Returned', 'Pending']
 const HISTORICAL_STATUSES: PartnerOnboardingStatus[] = ['Approved', 'Rejected']
-const INVITED_STATUSES: PartnerOnboardingStatus[] = ['Invited', 'Resubmission Requested']
+const INVITED_STATUSES: PartnerOnboardingStatus[] = ['Form Shared']
 
 const STATUSES_BY_TAB: Record<TabKey, PartnerOnboardingStatus[]> = {
   current: CURRENT_STATUSES,
@@ -52,7 +52,9 @@ export default function PartnerOnboardingPage() {
     return partnerSubmissions.filter((submission) => {
       if (!scopeStatuses.includes(submission.status)) return false
       if (status && submission.status !== status) return false
-      if (date && submission.submittedDate !== date) return false
+      const displayedDate =
+        tab === 'invited' ? submission.formSharedDate ?? submission.submittedDate : submission.submittedDate
+      if (date && displayedDate !== date) return false
       if (
         query &&
         !submission.partnerId.toLowerCase().includes(query) &&
@@ -202,7 +204,7 @@ export default function PartnerOnboardingPage() {
                 {tab === 'invited' ? (
                   <>
                     <th className="px-3 py-3 font-semibold">Email Address</th>
-                    <th className="px-3 py-3 font-semibold">Date Sent</th>
+                    <th className="px-3 py-3 font-semibold">Date Shared</th>
                   </>
                 ) : (
                   <>
@@ -223,7 +225,9 @@ export default function PartnerOnboardingPage() {
                   {tab === 'invited' ? (
                     <>
                       <td className="px-3 py-4 text-slate-500">{submission.partnerEmail}</td>
-                      <td className="px-3 py-4 text-slate-500">{submission.submittedDate}</td>
+                      <td className="px-3 py-4 text-slate-500">
+                        {submission.formSharedDate ?? submission.submittedDate}
+                      </td>
                     </>
                   ) : (
                     <>

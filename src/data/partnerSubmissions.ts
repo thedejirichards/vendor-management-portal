@@ -42,7 +42,7 @@ const DEFAULT_PARTNER_SUBMISSIONS: PartnerSubmission[] = [
     partnerEmail: 'partnerships@paybridge.africa',
     submittedDate: '2026-03-18',
     submittedLabel: 'March 18, 2026',
-    status: 'Pending',
+    status: 'Form Returned',
   },
   {
     id: 'PRT-002',
@@ -51,7 +51,7 @@ const DEFAULT_PARTNER_SUBMISSIONS: PartnerSubmission[] = [
     partnerEmail: 'onboarding@koralink.io',
     submittedDate: '2026-03-17',
     submittedLabel: 'March 17, 2026',
-    status: 'Pending',
+    status: 'Form Returned',
   },
   {
     id: 'PRT-003',
@@ -62,7 +62,7 @@ const DEFAULT_PARTNER_SUBMISSIONS: PartnerSubmission[] = [
     businessUnit: 'Technology & Digital Banking',
     submittedDate: '2026-03-16',
     submittedLabel: 'March 16, 2026',
-    status: 'In Review',
+    status: 'Pending',
     initiatorDetails: {
       background:
         'NexaPay Global Inc is a US-incorporated cross-border settlement and treasury rails provider operating in 14 markets with SOC 2 Type II and PCI DSS Level 1 certifications.',
@@ -82,7 +82,7 @@ const DEFAULT_PARTNER_SUBMISSIONS: PartnerSubmission[] = [
     businessUnit: 'Retail Banking',
     submittedDate: '2026-03-15',
     submittedLabel: 'March 15, 2026',
-    status: 'In Review',
+    status: 'Pending',
     initiatorDetails: {
       background:
         'VerveMesh Commerce Ltd is an early-stage Nigerian embedded commerce startup enabling SME inventory financing and point-of-sale reconciliation.',
@@ -100,7 +100,7 @@ const DEFAULT_PARTNER_SUBMISSIONS: PartnerSubmission[] = [
     partnerEmail: 'compliance@zestcloud.ng',
     submittedDate: '2026-03-14',
     submittedLabel: 'March 14, 2026',
-    status: 'Resubmission Requested',
+    status: 'Form Shared',
     rejectionReason:
       'Audited financial statements for the latest financial year and Tax Clearance Certificate issuance date are missing. Please update and re-submit.',
   },
@@ -111,7 +111,7 @@ const DEFAULT_PARTNER_SUBMISSIONS: PartnerSubmission[] = [
     partnerEmail: 'alliances@omnirail.com',
     submittedDate: '2026-03-12',
     submittedLabel: 'March 12, 2026',
-    status: 'Invited',
+    status: 'Form Shared',
   },
   {
     id: 'PRT-007',
@@ -160,7 +160,29 @@ function loadSubmissions(): PartnerSubmission[] {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return [...DEFAULT_PARTNER_SUBMISSIONS]
     const parsed = JSON.parse(raw) as PartnerSubmission[]
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : [...DEFAULT_PARTNER_SUBMISSIONS]
+    if (!Array.isArray(parsed) || parsed.length === 0) return [...DEFAULT_PARTNER_SUBMISSIONS]
+    return parsed.map((submission) => {
+      const legacyStatus = String(submission.status)
+      const status: PartnerOnboardingStatus =
+        legacyStatus === 'Invited' || legacyStatus === 'Resubmission Requested'
+          ? 'Form Shared'
+          : legacyStatus === 'In Review'
+            ? 'Pending'
+            : legacyStatus === 'Pending' && !submission.caseId
+              ? 'Form Returned'
+              : legacyStatus === 'Form Returned' ||
+                  legacyStatus === 'Pending' ||
+                  legacyStatus === 'Approved' ||
+                  legacyStatus === 'Rejected'
+                ? legacyStatus
+                : 'Form Shared'
+      return {
+        ...submission,
+        status,
+        formSharedDate: submission.formSharedDate ?? (status === 'Form Shared' ? submission.submittedDate : undefined),
+        formSharedLabel: submission.formSharedLabel ?? (status === 'Form Shared' ? submission.submittedLabel : undefined),
+      }
+    })
   } catch {
     return [...DEFAULT_PARTNER_SUBMISSIONS]
   }
@@ -192,7 +214,9 @@ export function addPartnerSubmission(partnerName: string, partnerEmail: string):
     partnerEmail,
     submittedDate: now.toISOString().slice(0, 10),
     submittedLabel: now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-    status: 'Invited',
+    formSharedDate: now.toISOString().slice(0, 10),
+    formSharedLabel: now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+    status: 'Form Shared',
   }
 
   partnerSubmissions.unshift(submission)
@@ -204,7 +228,7 @@ export function markPartnerFormSubmitted(id: string): PartnerSubmission | undefi
   const submission = partnerSubmissions.find((s) => s.id === id)
   if (!submission) return undefined
   const now = new Date()
-  submission.status = 'Pending'
+  submission.status = 'Form Returned'
   submission.rejectionReason = undefined
   submission.submittedDate = now.toISOString().slice(0, 10)
   submission.submittedLabel = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
@@ -215,8 +239,11 @@ export function markPartnerFormSubmitted(id: string): PartnerSubmission | undefi
 export function rejectPartnerInformationForResubmission(id: string, reason: string) {
   const submission = partnerSubmissions.find((s) => s.id === id)
   if (!submission) return
-  submission.status = 'Resubmission Requested'
+  const now = new Date()
+  submission.status = 'Form Shared'
   submission.rejectionReason = reason.trim()
+  submission.formSharedDate = now.toISOString().slice(0, 10)
+  submission.formSharedLabel = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
   persistSubmissions()
 }
 
@@ -227,7 +254,7 @@ export function createPartnerCaseAndSubmit(id: string, details: PartnerInitiator
     submission.caseId = caseId
     submission.businessUnit = details.businessUnit
     submission.initiatorDetails = details
-    submission.status = 'In Review'
+    submission.status = 'Pending'
     persistSubmissions()
   }
   return caseId
