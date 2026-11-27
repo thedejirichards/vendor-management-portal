@@ -21,7 +21,8 @@ export default function DashboardPage() {
   const [page, setPage] = useState(1)
 
   const highRisk = vendors.filter((v) => v.riskCategory === 'High Risk').length
-  const mediumRisk = vendors.filter((v) => v.riskCategory === 'Medium Risk').length
+  const aboveAverageRisk = vendors.filter((v) => v.riskCategory === 'Above Average Risk').length
+  const moderateRisk = vendors.filter((v) => v.riskCategory === 'Moderate Risk').length
   const lowRisk = vendors.filter((v) => v.riskCategory === 'Low Risk').length
 
   const filteredVendors = useMemo(() => vendors.filter((v) => v.status === tab), [tab])
@@ -92,9 +93,13 @@ export default function DashboardPage() {
               <span className="text-sm font-medium text-red-600">High Risk</span>
               <span className="text-sm font-bold text-red-600">{highRisk}</span>
             </div>
+            <div className="flex items-center justify-between rounded-lg bg-orange-50 px-4 py-2">
+              <span className="text-sm font-medium text-orange-600">Above Average Risk</span>
+              <span className="text-sm font-bold text-orange-600">{aboveAverageRisk}</span>
+            </div>
             <div className="flex items-center justify-between rounded-lg bg-amber-50 px-4 py-2">
-              <span className="text-sm font-medium text-amber-600">Medium Risk</span>
-              <span className="text-sm font-bold text-amber-600">{mediumRisk}</span>
+              <span className="text-sm font-medium text-amber-600">Moderate Risk</span>
+              <span className="text-sm font-bold text-amber-600">{moderateRisk}</span>
             </div>
             <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-4 py-2">
               <span className="text-sm font-medium text-emerald-600">Low Risk</span>

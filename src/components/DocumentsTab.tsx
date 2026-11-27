@@ -3,16 +3,29 @@ import type { DocumentCategory } from '../types/document'
 
 interface DocumentsTabProps {
   categories: DocumentCategory[]
+  vendorId?: string
+  canEditExpiry?: boolean
   onNext: () => void
   onBack?: () => void
 }
 
-export default function DocumentsTab({ categories, onNext, onBack }: DocumentsTabProps) {
+export default function DocumentsTab({
+  categories,
+  vendorId,
+  canEditExpiry = false,
+  onNext,
+  onBack,
+}: DocumentsTabProps) {
   return (
     <div className="mt-4 rounded-2xl border border-slate-200 bg-white px-6">
       <div className="divide-y divide-slate-200">
         {categories.map((category) => (
-          <DocumentCategoryCard key={category.title} category={category} />
+          <DocumentCategoryCard
+            key={category.title}
+            category={category}
+            vendorId={vendorId}
+            canEditExpiry={canEditExpiry}
+          />
         ))}
       </div>
 

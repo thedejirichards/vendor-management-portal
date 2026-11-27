@@ -1,5 +1,10 @@
 import { assessmentSummaryFields } from '../data/assessmentSummaryFields'
-import { riskAssessmentParameters, scoreForRating, getRiskBand } from '../data/riskAssessmentParameters'
+import {
+  riskAssessmentParameters,
+  scoreForRating,
+  getRiskBand,
+  type RiskBand,
+} from '../data/riskAssessmentParameters'
 import type { AssessmentSummaryValues, RiskAssessmentRatings } from '../types/assessment'
 
 interface MakersAssessmentTabProps {
@@ -7,18 +12,27 @@ interface MakersAssessmentTabProps {
   ratings: RiskAssessmentRatings
   submittedLabel: string
   onNext: () => void
+  riskBandForScore?: (score: number) => RiskBand
+  comment?: string
 }
 
 function formatScore(value: number) {
   return Number.isInteger(value) ? String(value) : value.toFixed(1)
 }
 
-export default function MakersAssessmentTab({ summaryValues, ratings, submittedLabel, onNext }: MakersAssessmentTabProps) {
+export default function MakersAssessmentTab({
+  summaryValues,
+  ratings,
+  submittedLabel,
+  onNext,
+  riskBandForScore = getRiskBand,
+  comment = '',
+}: MakersAssessmentTabProps) {
   const totalScore = riskAssessmentParameters.reduce(
     (sum, param) => sum + scoreForRating(param.maxScore, ratings[param.key] ?? null),
     0,
   )
-  const band = getRiskBand(totalScore)
+  const band = riskBandForScore(totalScore)
 
   return (
     <div className="mt-4 flex flex-col gap-6">
@@ -71,6 +85,13 @@ export default function MakersAssessmentTab({ summaryValues, ratings, submittedL
           ))}
         </div>
       </div>
+
+      {comment.trim() && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h3 className="font-bold text-slate-900">Maker Comments / Observations</h3>
+          <p className="mt-3 whitespace-pre-line text-sm text-slate-600">{comment}</p>
+        </div>
+      )}
 
       <div className="flex justify-end">
         <button

@@ -4,10 +4,12 @@ import Breadcrumb from '../components/Breadcrumb'
 import CaseReportView, { type CaseReportSection } from '../components/CaseReportView'
 import { onboardingSubmissions } from '../data/onboardingSubmissions'
 import { assessmentSummaryFields } from '../data/assessmentSummaryFields'
-import { riskAssessmentParameters, scoreForRating, getRiskBand } from '../data/riskAssessmentParameters'
-import { getReviewData } from '../data/reviewData'
+import { riskAssessmentParameters, scoreForRating, getICSGBand } from '../data/riskAssessmentParameters'
+import { getOperationalRiskReportEntries, normalizeOperationalRiskEntries } from '../data/operationalRisk'
+import { getOverallRiskRatingEntries, getReviewContributionSections, getReviewData } from '../data/reviewData'
 import { getCaseCompletion } from '../data/caseCompletions'
 import { onboardingReportRecipients, groupEmailRecipient } from '../data/reportRecipients'
+import { getVendorDocumentReportEntries } from '../data/vendorDocuments'
 
 export default function VendorOnboardingReportPage() {
   const { id } = useParams()
@@ -28,11 +30,32 @@ export default function VendorOnboardingReportPage() {
   }
 
   const reviewData = getReviewData(id)
+  const hasReviewContributions = (reviewData?.reviewContributions?.length ?? 0) > 0
   const completion = getCaseCompletion(id)
+  const initiatorDetails = reviewData?.vendorInitiatorDetails ?? submission.initiatorDetails
 
   const sections: CaseReportSection[] = []
 
-  if (reviewData?.summaryValues) {
+  sections.push({
+    title: 'Vendor Documents and Expiry Dates',
+    entries: getVendorDocumentReportEntries(submission.vendorName, submission.vendorId),
+  })
+
+  if (initiatorDetails) {
+    sections.push({
+      title: 'Vendor Engagement Details',
+      entries: [
+        { label: 'Background of the Vendor', value: initiatorDetails.background || '—' },
+        { label: 'Services to be Rendered / Purpose of the Relationship', value: initiatorDetails.servicesPurpose || '—' },
+        { label: 'Location of Incorporation', value: initiatorDetails.locationOfIncorporation || '—' },
+        { label: 'Vendor Class', value: initiatorDetails.vendorClass || '—' },
+        { label: 'Business Unit Engaging the Vendor', value: initiatorDetails.businessUnit || '—' },
+        { label: 'Business Stage', value: initiatorDetails.businessStage || '—' },
+      ],
+    })
+  }
+
+  if (reviewData?.summaryValues && !hasReviewContributions) {
     sections.push({
       title: 'Assessment Summary',
       entries: assessmentSummaryFields
@@ -41,12 +64,12 @@ export default function VendorOnboardingReportPage() {
     })
   }
 
-  if (reviewData?.ratings && Object.keys(reviewData.ratings).length > 0) {
+  if (reviewData?.ratings && Object.keys(reviewData.ratings).length > 0 && !hasReviewContributions) {
     const totalScore = riskAssessmentParameters.reduce(
       (sum, param) => sum + scoreForRating(param.maxScore, reviewData.ratings[param.key] ?? null),
       0,
     )
-    const band = getRiskBand(totalScore)
+    const band = getICSGBand(totalScore)
     sections.push({
       title: 'Vendor Assessment',
       entries: [
@@ -58,21 +81,24 @@ export default function VendorOnboardingReportPage() {
     })
   }
 
-  if (reviewData?.operationalRisk?.risk) {
-    const risk = reviewData.operationalRisk
+  const operationalRiskEntries = getOperationalRiskReportEntries(
+    normalizeOperationalRiskEntries(reviewData?.operationalRisks, reviewData?.operationalRisk),
+  )
+  if (operationalRiskEntries.length > 0 && !hasReviewContributions) {
     sections.push({
-      title: 'Risk Assessment',
-      entries: [
-        { label: 'Risk', value: risk.risk },
-        { label: 'Description', value: risk.description },
-        { label: 'Likelihood', value: String(risk.likelihood ?? '—') },
-        { label: 'Impact', value: String(risk.impact ?? '—') },
-        { label: 'Controls in Place', value: risk.controlsInPlace },
-      ],
+      title: 'ORM Risk Assessment',
+      entries: operationalRiskEntries,
     })
   }
 
-  const recipients = [...onboardingReportRecipients(), groupEmailRecipient(submission.businessUnit)]
+  sections.push(...getReviewContributionSections(reviewData?.reviewContributions))
+  sections.push({
+    title: 'Overall Vendor Risk Rating',
+    entries: getOverallRiskRatingEntries(reviewData?.unitRatings),
+  })
+
+  const businessUnit = initiatorDetails?.businessUnit ?? submission.businessUnit
+  const recipients = [...onboardingReportRecipients(), groupEmailRecipient(businessUnit)]
 
   return (
     <div>
@@ -80,10 +106,10 @@ export default function VendorOnboardingReportPage() {
 
       <CaseReportView
         processLabel="Vendor Onboarding"
-        caseId={submission.id}
+        caseId={submission.caseId ?? submission.id}
         vendorName={submission.vendorName}
         vendorId={submission.vendorId}
-        businessUnit={submission.businessUnit}
+        businessUnit={businessUnit}
         statusLabel={submission.status}
         submittedLabel={submission.submittedLabel}
         sections={sections}

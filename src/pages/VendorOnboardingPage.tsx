@@ -6,17 +6,18 @@ import Pagination from '../components/Pagination'
 import OnboardingStatusBadge from '../components/OnboardingStatusBadge'
 import NewVendorRequestModal from '../components/NewVendorRequestModal'
 import SubmittedSuccessModal from '../components/SubmittedSuccessModal'
+import Modal from '../components/Modal'
 import { addOnboardingSubmission, onboardingSubmissions } from '../data/onboardingSubmissions'
 import { useCurrentUser } from '../context/useCurrentUser'
-import type { OnboardingStatus } from '../types/onboarding'
+import type { OnboardingStatus, OnboardingSubmission } from '../types/onboarding'
 
 const PAGE_SIZE = 5
 
 type TabKey = 'current' | 'historical' | 'invited'
 
-const CURRENT_STATUSES: OnboardingStatus[] = ['Pending', 'In Review']
+const CURRENT_STATUSES: OnboardingStatus[] = ['Form Shared', 'Form Returned', 'Pending']
 const HISTORICAL_STATUSES: OnboardingStatus[] = ['Approved', 'Rejected']
-const INVITED_STATUSES: OnboardingStatus[] = ['Invited']
+const INVITED_STATUSES: OnboardingStatus[] = ['Form Shared']
 
 const STATUSES_BY_TAB: Record<TabKey, OnboardingStatus[]> = {
   current: CURRENT_STATUSES,
@@ -26,7 +27,7 @@ const STATUSES_BY_TAB: Record<TabKey, OnboardingStatus[]> = {
 
 export default function VendorOnboardingPage() {
   const { currentUser } = useCurrentUser()
-  const canInitiate = !currentUser.isReviewer && !currentUser.isGroupHead
+  const canInitiate = currentUser.role === 'Initiator - Procurement'
   const [tab, setTab] = useState<TabKey>('current')
   const [search, setSearch] = useState('')
   const [date, setDate] = useState('')
@@ -36,6 +37,7 @@ export default function VendorOnboardingPage() {
   const [invitedEmail, setInvitedEmail] = useState('')
   const [successOpen, setSuccessOpen] = useState(false)
   const [submissionsVersion, setSubmissionsVersion] = useState(0)
+  const [sharedFormSubmission, setSharedFormSubmission] = useState<OnboardingSubmission | null>(null)
 
   const statusOptions = STATUSES_BY_TAB[tab]
 
@@ -50,11 +52,19 @@ export default function VendorOnboardingPage() {
     // addOnboardingSubmission mutates the shared array in place.
     void submissionsVersion
     const scopeStatuses = STATUSES_BY_TAB[tab]
+    const query = search.trim().toLowerCase()
     return onboardingSubmissions.filter((submission) => {
       if (!scopeStatuses.includes(submission.status)) return false
       if (status && submission.status !== status) return false
       if (date && submission.submittedDate !== date) return false
-      if (search && !submission.vendorId.toLowerCase().includes(search.toLowerCase())) return false
+      if (
+        query &&
+        !submission.vendorId.toLowerCase().includes(query) &&
+        !submission.vendorName.toLowerCase().includes(query) &&
+        !(submission.caseId ?? '').toLowerCase().includes(query)
+      ) {
+        return false
+      }
       return true
     })
   }, [tab, search, date, status, submissionsVersion])
@@ -197,10 +207,13 @@ export default function VendorOnboardingPage() {
                     <th className="px-3 py-3 font-semibold">Date Sent</th>
                   </>
                 ) : (
-                  <th className="px-3 py-3 font-semibold">Date</th>
+                  <>
+                    <th className="px-3 py-3 font-semibold">Case ID</th>
+                    <th className="px-3 py-3 font-semibold">Date</th>
+                  </>
                 )}
                 <th className="px-3 py-3 font-semibold">Status</th>
-                {tab !== 'invited' && <th className="px-6 py-3 text-right font-semibold">Action</th>}
+                <th className="px-6 py-3 text-right font-semibold">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -215,38 +228,63 @@ export default function VendorOnboardingPage() {
                       <td className="px-3 py-4 text-slate-500">{submission.submittedDate}</td>
                     </>
                   ) : (
-                    <td className="px-3 py-4 text-slate-500">{submission.submittedDate}</td>
+                    <>
+                      <td className="px-3 py-4 text-slate-500">{submission.caseId ?? '—'}</td>
+                      <td className="px-3 py-4 text-slate-500">{submission.submittedDate}</td>
+                    </>
                   )}
                   <td className="px-3 py-4">
                     <OnboardingStatusBadge status={submission.status} />
                   </td>
-                  {tab !== 'invited' && (
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-4">
-                        {(submission.status === 'Approved' || submission.status === 'Rejected') && (
-                          <Link
-                            to={`/vendor-onboarding/${submission.id}/report`}
-                            className="inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"
-                          >
-                            Report
-                            <FileText className="h-4 w-4" />
-                          </Link>
-                        )}
-                        <Link
-                          to={`/vendor-onboarding/${submission.id}`}
+                  <td className="px-6 py-4 text-right">
+                    <div className="flex items-center justify-end gap-4">
+                      {tab === 'invited' ? (
+                        <button
+                          type="button"
+                          onClick={() => setSharedFormSubmission(submission)}
                           className="inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"
                         >
                           View
                           <Eye className="h-4 w-4" />
-                        </Link>
-                      </div>
-                    </td>
-                  )}
+                        </button>
+                      ) : (
+                        <>
+                          {(submission.status === 'Approved' || submission.status === 'Rejected') && (
+                            <Link
+                              to={`/vendor-onboarding/${submission.id}/report`}
+                              className="inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"
+                            >
+                              Report
+                              <FileText className="h-4 w-4" />
+                            </Link>
+                          )}
+                          {submission.status === 'Form Shared' ? (
+                            <button
+                              type="button"
+                              onClick={() => setSharedFormSubmission(submission)}
+                              className="inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"
+                            >
+                              View
+                              <Eye className="h-4 w-4" />
+                            </button>
+                          ) : (
+                            <Link
+                              to={`/vendor-onboarding/${submission.id}`}
+                              className="inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:underline"
+                            >
+                              View
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
               {pageItems.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-6 py-10 text-center text-slate-400">
+                  <td colSpan={7} className="px-6 py-10 text-center text-slate-400">
                     No submissions found.
                   </td>
                 </tr>
@@ -269,6 +307,29 @@ export default function VendorOnboardingPage() {
         title="Invitation Sent"
         message={`An email with a Microsoft Form link has been sent to ${invitedEmail}. The vendor can now submit their information and documentation.`}
       />
+      <Modal open={sharedFormSubmission !== null} onClose={() => setSharedFormSubmission(null)}>
+        {sharedFormSubmission && (
+          <div>
+            <h3 className="text-xl font-bold text-slate-900">Form Shared</h3>
+            <div className="mt-5 space-y-4">
+              <div>
+                <p className="text-sm font-medium text-slate-500">Name of Vendor</p>
+                <p className="mt-1 font-semibold text-slate-900">{sharedFormSubmission.vendorName}</p>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-slate-500">Email Address</p>
+                <p className="mt-1 font-semibold text-slate-900">{sharedFormSubmission.vendorEmail ?? '—'}</p>
+              </div>
+              <div>
+                <p className="text-sm font-medium text-slate-500">Date Form was Shared</p>
+                <p className="mt-1 font-semibold text-slate-900">
+                  {sharedFormSubmission.formSharedLabel ?? sharedFormSubmission.submittedLabel}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   )
 }

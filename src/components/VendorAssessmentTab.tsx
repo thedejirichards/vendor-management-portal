@@ -4,6 +4,7 @@ import {
   scoreForRating,
   getRiskBand,
   testScoreScenarios,
+  type RiskBand,
 } from '../data/riskAssessmentParameters'
 import type { RatingKey, RiskAssessmentRatings } from '../types/assessment'
 
@@ -16,6 +17,8 @@ interface VendorAssessmentTabProps {
   onNext?: () => void
   onSubmit?: () => void
   submitDisabled?: boolean
+  approveDisabled?: boolean
+  riskBandForScore?: (score: number) => RiskBand
   onApprove?: () => void
   onReject?: () => void
   comment?: string
@@ -35,6 +38,8 @@ export default function VendorAssessmentTab({
   onNext,
   onSubmit,
   submitDisabled,
+  approveDisabled = false,
+  riskBandForScore = getRiskBand,
   onApprove,
   onReject,
   comment = '',
@@ -44,7 +49,7 @@ export default function VendorAssessmentTab({
     (sum, param) => sum + scoreForRating(param.maxScore, ratings[param.key] ?? null),
     0,
   )
-  const band = getRiskBand(totalScore)
+  const band = riskBandForScore(totalScore)
 
   function applyScenario(ratings: Record<string, RatingKey>) {
     for (const [paramKey, rating] of Object.entries(ratings)) {
@@ -154,15 +159,15 @@ export default function VendorAssessmentTab({
         </div>
       </div>
 
-      {isFinalTab && readOnly && (
+      {isFinalTab && (
         <div className="mt-6">
           <label htmlFor="vendor-assessment-comment" className="text-sm font-semibold text-slate-800">
-            Comment
+            Comments / Observations
           </label>
           <textarea
             id="vendor-assessment-comment"
             rows={3}
-            placeholder="Add a comment (optional)..."
+            placeholder="Record assessment comments or observations (optional)..."
             value={comment}
             onChange={(e) => onCommentChange?.(e.target.value)}
             className="mt-2 w-full resize-none rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
@@ -198,7 +203,8 @@ export default function VendorAssessmentTab({
             <button
               type="button"
               onClick={onApprove}
-              className="rounded-lg bg-brand-600 px-6 py-2.5 font-semibold text-white hover:bg-brand-700"
+              disabled={approveDisabled}
+              className="rounded-lg bg-brand-600 px-6 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
             >
               Approve
             </button>

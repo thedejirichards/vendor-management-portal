@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { AlertTriangle, CalendarDays, CheckCircle2, Download, Eye, Flag, FileText } from 'lucide-react'
 import type { DocumentComparisonItem, DocumentVersion } from '../types/document'
+import { formatDocumentExpiryDate, updateVendorDocumentExpiry } from '../data/vendorDocuments'
 
 interface DocumentReviewTabProps {
   items: DocumentComparisonItem[]
@@ -8,17 +10,38 @@ interface DocumentReviewTabProps {
   onBack?: () => void
   onNext: () => void
   readOnly?: boolean
+  vendorId?: string
+  canEditExpiry?: boolean
 }
 
 function DocumentVersionCard({
   version,
   badgeLabel,
   badgeClassName,
+  vendorId,
+  canEditExpiry,
 }: {
   version: DocumentVersion
   badgeLabel: string
   badgeClassName: string
+  vendorId?: string
+  canEditExpiry: boolean
 }) {
+  const [expiryDate, setExpiryDate] = useState(version.expiryDate ?? '')
+  const [saveError, setSaveError] = useState('')
+
+  function handleExpiryDateChange(value: string) {
+    if (!vendorId) return
+    try {
+      updateVendorDocumentExpiry(vendorId, version.name, value)
+      setExpiryDate(value)
+      setSaveError('')
+    } catch (error) {
+      console.error(`Unable to save expiry date for ${version.name}.`, error)
+      setSaveError('Unable to save this expiry date. Please try again.')
+    }
+  }
+
   return (
     <div className="rounded-lg border border-slate-200 p-3">
       <div className="flex items-start justify-between gap-2">
@@ -33,6 +56,23 @@ function DocumentVersionCard({
         <span className="mx-0.5">&middot;</span>
         {version.sizeLabel}
       </p>
+      {canEditExpiry ? (
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+          Expiry date
+          <input
+            type="date"
+            aria-label={`Expiry date for ${version.name}`}
+            value={expiryDate}
+            onChange={(event) => handleExpiryDateChange(event.target.value)}
+            className="rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-700 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+          />
+        </label>
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">
+          Expires: {formatDocumentExpiryDate(expiryDate) || 'Not specified'}
+        </p>
+      )}
+      {saveError && <p role="alert" className="mt-1 text-xs text-red-600">{saveError}</p>}
       <div className="mt-3 flex gap-2">
         <button
           type="button"
@@ -60,6 +100,8 @@ export default function DocumentReviewTab({
   onBack,
   onNext,
   readOnly = false,
+  vendorId,
+  canEditExpiry = false,
 }: DocumentReviewTabProps) {
   return (
     <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-6">
@@ -89,6 +131,8 @@ export default function DocumentReviewTab({
                   version={item.existing}
                   badgeLabel="Existing"
                   badgeClassName="bg-slate-100 text-slate-600"
+                  vendorId={vendorId}
+                  canEditExpiry={canEditExpiry && Boolean(vendorId)}
                 />
 
                 {item.updated ? (
@@ -96,6 +140,8 @@ export default function DocumentReviewTab({
                     version={item.updated}
                     badgeLabel="New Upload"
                     badgeClassName="bg-brand-50 text-brand-600"
+                    vendorId={vendorId}
+                    canEditExpiry={canEditExpiry && Boolean(vendorId)}
                   />
                 ) : (
                   <div className="flex h-full min-h-[92px] items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-sm text-slate-400">

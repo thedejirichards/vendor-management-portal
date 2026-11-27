@@ -10,6 +10,9 @@ interface BusinessAssessmentTabProps {
   onNext?: () => void
   onSubmit?: () => void
   submitDisabled?: boolean
+  showComment?: boolean
+  comment?: string
+  onCommentChange?: (value: string) => void
 }
 
 export default function BusinessAssessmentTab({
@@ -21,6 +24,9 @@ export default function BusinessAssessmentTab({
   onNext,
   onSubmit,
   submitDisabled = false,
+  showComment,
+  comment = '',
+  onCommentChange,
 }: BusinessAssessmentTabProps) {
   function handleFillTestData() {
     for (const field of businessAssessmentFields) {
@@ -66,6 +72,23 @@ export default function BusinessAssessmentTab({
           </div>
         ))}
       </div>
+
+      {(showComment ?? isFinalTab) && (
+        <div className="mt-6">
+          <label htmlFor="business-assessment-comment" className="text-sm font-semibold text-slate-800">
+            Comments / Observations
+          </label>
+          <textarea
+            id="business-assessment-comment"
+            rows={3}
+            placeholder="Record Business Unit feedback or observations (optional)..."
+            value={comment}
+            onChange={(event) => onCommentChange?.(event.target.value)}
+            readOnly={readOnly}
+            className="mt-2 w-full resize-none rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+          />
+        </div>
+      )}
 
       <div className="mt-6 flex justify-end gap-3">
         <button

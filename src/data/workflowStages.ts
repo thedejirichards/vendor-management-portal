@@ -47,6 +47,51 @@ export const onboardingWorkflowStages: WorkflowStageDef[] = [
   },
 ]
 
+// Procurement initiates partnership onboarding -> ICSG & Compliance and ORM maker/checker review (in parallel)
+// -> Chief Compliance Officer -> Group Head ICSG -> Group Head ORM -> Group Head Compliance -> Integrated Reviewer (final).
+export const partnerWorkflowStages: WorkflowStageDef[] = [
+  {
+    key: 'initiated',
+    label: 'Partnership Initiation',
+    makerRoleLabel: 'Initiator - Procurement',
+    parallelGroup: 0,
+  },
+  {
+    key: 'icsgCompliance',
+    label: 'ICSG & Compliance Review',
+    makerRoleLabel: 'Reviewer-ICSG & Compliance (Maker)',
+    checkerRoleLabel: 'Reviewer-ICSG & Compliance (Checker)',
+    parallelGroup: 1,
+  },
+  {
+    key: 'orm',
+    label: 'ORM Review',
+    makerRoleLabel: 'Reviewer-ORM (Maker)',
+    checkerRoleLabel: 'ORM Reviewer (Checker)',
+    parallelGroup: 1,
+  },
+  {
+    key: 'chief-compliance-officer',
+    label: 'Chief Compliance Officer Approval',
+    makerRoleLabel: 'Chief Compliance Officer',
+    parallelGroup: 2,
+  },
+  { key: 'group-head-icsg', label: 'Group Head ICSG Approval', makerRoleLabel: 'Group Head ICSG', parallelGroup: 3 },
+  { key: 'group-head-orm', label: 'Group Head ORM Approval', makerRoleLabel: 'Group Head ORM', parallelGroup: 4 },
+  {
+    key: 'group-head-compliance',
+    label: 'Group Head Compliance Approval',
+    makerRoleLabel: 'Group Head Compliance',
+    parallelGroup: 5,
+  },
+  {
+    key: 'integrated-reviewer',
+    label: 'Integrated Reviewer Final Approval',
+    makerRoleLabel: 'Integrated Reviewer',
+    parallelGroup: 6,
+  },
+]
+
 // Maker ORM -> Checker ORM -> Business Unit -> Group Head ORM (final).
 export const dueDiligenceWorkflowStages: WorkflowStageDef[] = [
   { key: 'orm-maker', label: 'Maker Review', makerRoleLabel: 'Reviewer-ORM (Maker)', parallelGroup: 0 },

@@ -6,9 +6,11 @@ import { dueDiligenceRequests } from '../data/dueDiligenceRequests'
 import { assessmentSummaryFields } from '../data/assessmentSummaryFields'
 import { businessAssessmentFields } from '../data/businessAssessmentFields'
 import { riskAssessmentParameters, scoreForRating, getRiskBand } from '../data/riskAssessmentParameters'
-import { getReviewData } from '../data/reviewData'
+import { getOperationalRiskReportEntries, normalizeOperationalRiskEntries } from '../data/operationalRisk'
+import { getOverallRiskRatingEntries, getReviewContributionSections, getReviewData } from '../data/reviewData'
 import { getCaseCompletion } from '../data/caseCompletions'
 import { dueDiligenceReportRecipients, groupEmailRecipient } from '../data/reportRecipients'
+import { getDocumentComparisons } from '../data/documentComparisons'
 
 export default function VendorDueDiligenceReportPage() {
   const { id } = useParams()
@@ -29,9 +31,27 @@ export default function VendorDueDiligenceReportPage() {
   }
 
   const reviewData = getReviewData(id)
+  const hasReviewContributions = (reviewData?.reviewContributions?.length ?? 0) > 0
   const completion = getCaseCompletion(id)
 
   const sections: CaseReportSection[] = []
+
+  sections.push({
+    title: 'Reviewed Documents and Expiry Dates',
+    entries: getDocumentComparisons(request.vendorId).flatMap((item) => {
+      const versions = item.updated ? [item.existing, item.updated] : [item.existing]
+      return versions.map((document) => ({
+          label: `${item.title} - ${document.name} - Expiry date`,
+          value: document.expiryDate
+            ? new Date(`${document.expiryDate}T00:00:00`).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
+            : 'Not specified',
+        }))
+    }),
+  })
 
   sections.push({
     title: 'Deactivation Recommendation',
@@ -43,7 +63,7 @@ export default function VendorDueDiligenceReportPage() {
     ],
   })
 
-  if (reviewData?.summaryValues) {
+  if (reviewData?.summaryValues && !hasReviewContributions) {
     sections.push({
       title: 'Assessment Summary',
       entries: assessmentSummaryFields
@@ -52,7 +72,7 @@ export default function VendorDueDiligenceReportPage() {
     })
   }
 
-  if (reviewData?.ratings && Object.keys(reviewData.ratings).length > 0) {
+  if (reviewData?.ratings && Object.keys(reviewData.ratings).length > 0 && !hasReviewContributions) {
     const totalScore = riskAssessmentParameters.reduce(
       (sum, param) => sum + scoreForRating(param.maxScore, reviewData.ratings[param.key] ?? null),
       0,
@@ -69,7 +89,10 @@ export default function VendorDueDiligenceReportPage() {
     })
   }
 
-  if (reviewData?.businessAssessmentValues) {
+  const hasBusinessUnitContribution = reviewData?.reviewContributions?.some(
+    (contribution) => contribution.key === 'business-unit',
+  )
+  if (reviewData?.businessAssessmentValues && !hasBusinessUnitContribution) {
     sections.push({
       title: 'Business Assessment',
       entries: businessAssessmentFields
@@ -78,19 +101,21 @@ export default function VendorDueDiligenceReportPage() {
     })
   }
 
-  if (reviewData?.operationalRisk?.risk) {
-    const risk = reviewData.operationalRisk
+  const operationalRiskEntries = getOperationalRiskReportEntries(
+    normalizeOperationalRiskEntries(reviewData?.operationalRisks, reviewData?.operationalRisk),
+  )
+  if (operationalRiskEntries.length > 0 && !hasReviewContributions) {
     sections.push({
-      title: 'Risk Assessment',
-      entries: [
-        { label: 'Risk', value: risk.risk },
-        { label: 'Description', value: risk.description },
-        { label: 'Likelihood', value: String(risk.likelihood ?? '—') },
-        { label: 'Impact', value: String(risk.impact ?? '—') },
-        { label: 'Controls in Place', value: risk.controlsInPlace },
-      ],
+      title: 'ORM Risk Assessment',
+      entries: operationalRiskEntries,
     })
   }
+
+  sections.push(...getReviewContributionSections(reviewData?.reviewContributions))
+  sections.push({
+    title: 'Overall Vendor Risk Rating',
+    entries: getOverallRiskRatingEntries(reviewData?.unitRatings),
+  })
 
   const recipients = [...dueDiligenceReportRecipients(), groupEmailRecipient(request.businessUnit)]
 

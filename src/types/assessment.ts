@@ -16,12 +16,24 @@ export interface RiskAssessmentParameter {
 export type AssessmentSummaryValues = Record<string, string>
 export type RiskAssessmentRatings = Record<string, RatingKey | null>
 
+export interface ORMAssessmentCriterionValue {
+  assessment: string
+  rating: RatingKey | null
+  comments: string
+}
+
+export type ORMAssessmentCriteriaValues = Record<string, ORMAssessmentCriterionValue>
+
 export type RiskLevel = 1 | 2 | 3 | 4 | 5
 
 export interface OperationalRiskEntry {
+  id: string
   risk: string
   description: string
   likelihood: RiskLevel | null
   impact: RiskLevel | null
   controlsInPlace: string
+  residualLikelihood: RiskLevel | null
+  residualImpact: RiskLevel | null
+  residualRiskTreatment: string
 }

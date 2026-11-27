@@ -1,4 +1,5 @@
 import type { RatingKey, RiskAssessmentParameter } from '../types/assessment'
+import type { RiskCategory } from '../types/vendor'
 
 export const riskAssessmentParameters: RiskAssessmentParameter[] = [
   { key: 'managementCapability', label: 'Management Capability', maxScore: 15 },
@@ -23,9 +24,29 @@ export function scoreForRating(maxScore: number, rating: RatingKey | null): numb
   return option ? maxScore * option.multiplier : 0
 }
 
+export function calculateTotalAssessmentScore(ratings: Record<string, RatingKey | null>): number {
+  return riskAssessmentParameters.reduce(
+    (sum, parameter) => sum + scoreForRating(parameter.maxScore, ratings[parameter.key] ?? null),
+    0,
+  )
+}
+
 export interface RiskBand {
   label: string
   className: string
+}
+
+export function getICSGBand(scoreOutOf100: number): RiskBand & { label: RiskCategory } {
+  if (scoreOutOf100 >= 80) {
+    return { label: 'Low Risk', className: 'bg-emerald-50 text-emerald-600 border-emerald-200' }
+  }
+  if (scoreOutOf100 >= 60) {
+    return { label: 'Moderate Risk', className: 'bg-amber-50 text-amber-600 border-amber-200' }
+  }
+  if (scoreOutOf100 >= 40) {
+    return { label: 'Above Average Risk', className: 'bg-orange-50 text-orange-600 border-orange-200' }
+  }
+  return { label: 'High Risk', className: 'bg-red-50 text-red-600 border-red-200' }
 }
 
 export function getRiskBand(scoreOutOf100: number): RiskBand {
@@ -41,11 +62,11 @@ export interface TestScoreScenario {
   ratings: Record<string, RatingKey>
 }
 
-// Each scenario picks ratings that land comfortably inside its target band (see getRiskBand).
+// Each scenario targets a score segment so sample buttons do not imply a team-specific classification.
 export const testScoreScenarios: TestScoreScenario[] = [
   {
     key: 'highRisk',
-    label: 'High Risk (<50)',
+    label: 'Sample score: 0-39',
     ratings: {
       managementCapability: 'needsImprovement',
       regulatoryCompliance: 'needsImprovement',
@@ -58,7 +79,7 @@ export const testScoreScenarios: TestScoreScenario[] = [
   },
   {
     key: 'aboveAverage',
-    label: 'Above Average (50-60)',
+    label: 'Sample score: 40-59',
     ratings: {
       managementCapability: 'acceptable',
       regulatoryCompliance: 'acceptable',
@@ -71,7 +92,7 @@ export const testScoreScenarios: TestScoreScenario[] = [
   },
   {
     key: 'mediumRisk',
-    label: 'Medium Risk (61-79)',
+    label: 'Sample score: 60-79',
     ratings: {
       managementCapability: 'satisfactory',
       regulatoryCompliance: 'satisfactory',
@@ -84,7 +105,7 @@ export const testScoreScenarios: TestScoreScenario[] = [
   },
   {
     key: 'lowRisk',
-    label: 'Low Risk (80-100)',
+    label: 'Sample score: 80-100',
     ratings: {
       managementCapability: 'satisfactory',
       regulatoryCompliance: 'satisfactory',

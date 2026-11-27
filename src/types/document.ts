@@ -3,6 +3,7 @@ export interface VendorFile {
   fileType: string
   sizeLabel: string
   uploadedLabel: string
+  expiryDate?: string
   expiresLabel?: string
 }
 
@@ -16,6 +17,7 @@ export interface DocumentVersion {
   name: string
   uploadedLabel: string
   sizeLabel: string
+  expiryDate?: string
 }
 
 export interface DocumentComparisonItem {

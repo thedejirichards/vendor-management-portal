@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { LayoutGrid, FileText, Power, ShieldCheck, LogOut } from 'lucide-react'
+import { LayoutGrid, FileText, Power, ShieldCheck, LogOut, Handshake, ClipboardCheck } from 'lucide-react'
 import accessLogo from '../assets/brand/access-logo.svg'
 import { useCurrentUser } from '../context/useCurrentUser'
 import type { NavKey } from '../data/users'
@@ -7,8 +7,16 @@ import type { NavKey } from '../data/users'
 const navItems: { to: string; label: string; icon: typeof LayoutGrid; key: NavKey }[] = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutGrid, key: 'dashboard' },
   { to: '/vendor-onboarding', label: 'Vendor Onboarding', icon: FileText, key: 'vendor-onboarding' },
+  { to: '/partner-onboarding', label: 'Partnership Onboarding', icon: Handshake, key: 'partner-onboarding' },
+  { to: '/partner-deactivation', label: 'Partner Deactivation', icon: Power, key: 'partner-deactivation' },
   { to: '/vendor-deactivation', label: 'Vendor Deactivation', icon: Power, key: 'vendor-deactivation' },
   { to: '/vendor-due-diligence', label: 'Vendor Due Diligence', icon: ShieldCheck, key: 'vendor-due-diligence' },
+  {
+    to: '/compliance-due-diligence',
+    label: 'Compliance Due Diligence',
+    icon: ClipboardCheck,
+    key: 'compliance-due-diligence',
+  },
 ]
 
 export default function Sidebar() {
@@ -22,7 +30,7 @@ export default function Sidebar() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-6">
-        <h2 className="px-2 text-lg font-bold text-brand-600">Vendor Management</h2>
+        <h2 className="px-2 text-lg font-bold text-brand-600">Third Party Due Diligence Portal</h2>
 
         <nav className="mt-4 flex flex-col gap-1">
           {visibleItems.map(({ to, label, icon: Icon }) => (

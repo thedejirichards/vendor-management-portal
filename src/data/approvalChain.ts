@@ -73,7 +73,14 @@ export const approvalChainStreams: ApprovalChainStream[] = [
   },
 ]
 
-export const groupHeadApprovals: Record<'icsg' | 'orm' | 'compliance', ApprovalChainComment> = {
+export const groupHeadApprovals: Record<'cco' | 'icsg' | 'orm' | 'compliance', ApprovalChainComment> = {
+  cco: {
+    author: 'Chief Compliance Officer',
+    date: 'Feb 23, 2026',
+    comment:
+      'Partnership compliance, AML/CFT posture, and regulatory standing verified against BRD thresholds. Approved for Group Head escalation.',
+    approved: true,
+  },
   icsg: {
     author: 'Group Head, ICSG',
     date: 'Feb 24, 2026',

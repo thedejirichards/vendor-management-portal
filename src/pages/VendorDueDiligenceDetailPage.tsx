@@ -4,7 +4,7 @@ import Breadcrumb from '../components/Breadcrumb'
 import DueDiligenceStatusBadge from '../components/DueDiligenceStatusBadge'
 import DocumentReviewTab from '../components/DocumentReviewTab'
 import AssessmentSummaryTab from '../components/AssessmentSummaryTab'
-import VendorAssessmentTab from '../components/VendorAssessmentTab'
+import ORMAssessmentTab from '../components/ORMAssessmentTab'
 import RiskAssessmentTab from '../components/RiskAssessmentTab'
 import BusinessAssessmentTab from '../components/BusinessAssessmentTab'
 import WorkflowHistoryTab from '../components/WorkflowHistoryTab'
@@ -14,15 +14,37 @@ import { dueDiligenceRequests, updateDueDiligenceRequestStatus } from '../data/d
 import { getDocumentComparisons } from '../data/documentComparisons'
 import { assessmentSummaryFields } from '../data/assessmentSummaryFields'
 import { businessAssessmentFields } from '../data/businessAssessmentFields'
-import { riskAssessmentParameters, testScoreScenarios } from '../data/riskAssessmentParameters'
-import { getReviewData, saveReviewData } from '../data/reviewData'
+import {
+  areORMAssessmentCriteriaComplete,
+  calculateORMAssessmentScore,
+  createEmptyORMAssessmentCriteria,
+  updateORMAssessmentCriterion,
+} from '../data/ormAssessmentCriteria'
+import {
+  getLatestAssessmentContribution,
+  getReviewData,
+  saveAssessmentContribution,
+  saveReviewData,
+  saveUnitRiskRating,
+} from '../data/reviewData'
 import { saveCaseCompletion } from '../data/caseCompletions'
 import { getWorkflowHistory, appendWorkflowHistoryEntry } from '../data/workflowHistory'
 import { dueDiligenceWorkflowStages } from '../data/workflowStages'
 import { dueDiligenceReportRecipients, groupEmailRecipient } from '../data/reportRecipients'
-import { emptyOperationalRiskEntry, sampleOperationalRiskEntry, isOperationalRiskEntryComplete } from '../data/operationalRisk'
+import {
+  areOperationalRiskEntriesComplete,
+  emptyOperationalRiskEntry,
+  normalizeOperationalRiskEntries,
+  sampleOperationalRiskEntry,
+} from '../data/operationalRisk'
 import { useCurrentUser } from '../context/useCurrentUser'
-import type { AssessmentSummaryValues, OperationalRiskEntry, RatingKey, RiskAssessmentRatings } from '../types/assessment'
+import type {
+  AssessmentSummaryValues,
+  OperationalRiskEntry,
+  ORMAssessmentCriteriaValues,
+  ORMAssessmentCriterionValue,
+  RatingKey,
+} from '../types/assessment'
 
 type CaseReviewTab = 'documentReview' | 'summary' | 'assessment' | 'riskAssessment' | 'businessAssessment' | 'workflowHistory'
 type ReviewAction = 'submit' | 'approve' | 'reject' | 'recommendDeactivation'
@@ -30,7 +52,7 @@ type ReviewAction = 'submit' | 'approve' | 'reject' | 'recommendDeactivation'
 const reviewerTabs: { key: CaseReviewTab; label: string }[] = [
   { key: 'documentReview', label: 'Document Review' },
   { key: 'summary', label: 'Assessment Summary' },
-  { key: 'assessment', label: 'Vendor Assessment' },
+  { key: 'assessment', label: 'ORM Assessment' },
   { key: 'riskAssessment', label: 'Risk Assessment' },
   { key: 'workflowHistory', label: 'Workflow History' },
 ]
@@ -41,10 +63,15 @@ const businessUnitTabs: { key: CaseReviewTab; label: string }[] = [
   { key: 'workflowHistory', label: 'Workflow History' },
 ]
 
+const icsgViewerTabs: { key: CaseReviewTab; label: string }[] = [
+  ...reviewerTabs,
+  { key: 'businessAssessment', label: 'Business Assessment' },
+]
+
 const finalApproverTabs: { key: CaseReviewTab; label: string }[] = [
   { key: 'documentReview', label: 'Document Review' },
   { key: 'summary', label: 'Assessment Summary' },
-  { key: 'assessment', label: 'Vendor Assessment' },
+  { key: 'assessment', label: 'ORM Assessment' },
   { key: 'businessAssessment', label: 'Business Assessment' },
   { key: 'riskAssessment', label: 'Risk Assessment' },
   { key: 'workflowHistory', label: 'Workflow History' },
@@ -96,10 +123,6 @@ function sampleBusinessAssessmentValues(): AssessmentSummaryValues {
   return Object.fromEntries(businessAssessmentFields.map((field) => [field.key, field.sampleValue]))
 }
 
-function sampleRatings(): RiskAssessmentRatings {
-  return testScoreScenarios.find((scenario) => scenario.key === 'mediumRisk')?.ratings ?? {}
-}
-
 export default function VendorDueDiligenceDetailPage() {
   const { id } = useParams()
   const { currentUser } = useCurrentUser()
@@ -118,25 +141,49 @@ function CaseReview() {
   const isChecker = currentUser.isChecker || currentUser.isGroupHead
   const isBusinessUnit = currentUser.id === 'business-unit'
   const isFinalApprover = currentUser.id === 'group-head-orm'
-  const tabs = isBusinessUnit ? businessUnitTabs : isFinalApprover ? finalApproverTabs : reviewerTabs
+  const isICSGLimitedViewer = currentUser.isReviewer && currentUser.reviewStream === 'icsgCompliance'
+  const tabs = isBusinessUnit
+    ? businessUnitTabs
+    : isICSGLimitedViewer
+      ? icsgViewerTabs
+      : isFinalApprover
+        ? finalApproverTabs
+        : reviewerTabs
 
   const stored = id ? getReviewData(id) : undefined
   const workflowEntries = id ? getWorkflowHistory(id) : []
+  const contributionKey = isBusinessUnit
+    ? 'business-unit'
+    : isFinalApprover
+      ? 'group-head-orm'
+      : currentUser.id === 'orm-checker'
+        ? 'orm-checker'
+        : 'orm-maker'
+  const savedContribution = getLatestAssessmentContribution(stored?.reviewContributions, contributionKey)
+  const savedMakerContribution = getLatestAssessmentContribution(stored?.reviewContributions, 'orm-maker')
 
   const [tab, setTab] = useState<CaseReviewTab>('documentReview')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [successOpen, setSuccessOpen] = useState(false)
   const [action, setAction] = useState<ReviewAction>('submit')
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState(() => savedContribution?.comment ?? '')
+  const [businessUnitComment, setBusinessUnitComment] = useState(() => stored?.businessUnitComment ?? '')
   const [summaryValues, setSummaryValues] = useState<AssessmentSummaryValues>(
     () => stored?.summaryValues ?? (isChecker ? sampleSummaryValues() : {}),
   )
-  const [ratings, setRatings] = useState<RiskAssessmentRatings>(
-    () => stored?.ratings ?? (isChecker ? sampleRatings() : {}),
+  const [ormAssessmentCriteriaValues, setOrmAssessmentCriteriaValues] = useState<ORMAssessmentCriteriaValues>(
+    () =>
+      savedContribution?.ormAssessmentCriteria ??
+      savedMakerContribution?.ormAssessmentCriteria ??
+      stored?.ormAssessmentCriteria ??
+      createEmptyORMAssessmentCriteria(),
   )
-  const [operationalRisk, setOperationalRisk] = useState<OperationalRiskEntry>(
-    () => stored?.operationalRisk ?? (isChecker ? sampleOperationalRiskEntry : emptyOperationalRiskEntry),
-  )
+  const [operationalRisks, setOperationalRisks] = useState<OperationalRiskEntry[]>(() => {
+    const savedRisks = normalizeOperationalRiskEntries(stored?.operationalRisks, stored?.operationalRisk)
+    return savedRisks.length > 0
+      ? savedRisks
+      : [{ ...(isChecker ? sampleOperationalRiskEntry : emptyOperationalRiskEntry) }]
+  })
   const [businessAssessmentValues, setBusinessAssessmentValues] = useState<AssessmentSummaryValues>(
     () => stored?.businessAssessmentValues ?? (isChecker ? sampleBusinessAssessmentValues() : {}),
   )
@@ -156,8 +203,8 @@ function CaseReview() {
   }
 
   const summaryComplete = assessmentSummaryFields.every((field) => (summaryValues[field.key] ?? '').trim() !== '')
-  const assessmentComplete = riskAssessmentParameters.every((param) => ratings[param.key])
-  const operationalRiskComplete = isOperationalRiskEntryComplete(operationalRisk)
+  const assessmentComplete = areORMAssessmentCriteriaComplete(ormAssessmentCriteriaValues)
+  const operationalRiskComplete = areOperationalRiskEntriesComplete(operationalRisks)
   const businessAssessmentComplete = businessAssessmentFields.every(
     (field) => (businessAssessmentValues[field.key] ?? '').trim() !== '',
   )
@@ -166,8 +213,26 @@ function CaseReview() {
     : !summaryComplete || !assessmentComplete || !operationalRiskComplete
 
   function startAction(next: ReviewAction) {
+    if (isICSGLimitedViewer) return
     setAction(next)
     setConfirmOpen(true)
+  }
+
+  function handleORMCriterionChange(
+    criterionKey: string,
+    field: keyof ORMAssessmentCriterionValue,
+    value: string | RatingKey | null,
+  ) {
+    const nextValues = updateORMAssessmentCriterion(ormAssessmentCriteriaValues, criterionKey, field, value)
+    setOrmAssessmentCriteriaValues(nextValues)
+    if (id && !isBusinessUnit) {
+      saveReviewData(id, { ormAssessmentCriteria: nextValues })
+      saveUnitRiskRating(
+        id,
+        'orm',
+        areORMAssessmentCriteriaComplete(nextValues) ? calculateORMAssessmentScore(nextValues) : null,
+      )
+    }
   }
 
   const isCaseCompletingAction = isFinalApprover && (action === 'approve' || action === 'reject')
@@ -184,19 +249,74 @@ function CaseReview() {
   function handleConfirm() {
     setConfirmOpen(false)
     if (action === 'submit' && id) {
-      saveReviewData(id, { summaryValues, ratings, operationalRisk, businessAssessmentValues })
+      if (isBusinessUnit) {
+        saveReviewData(id, { businessAssessmentValues, businessUnitComment })
+      } else {
+        saveReviewData(id, {
+          summaryValues,
+          ormAssessmentCriteria: ormAssessmentCriteriaValues,
+          operationalRisks,
+          businessAssessmentValues,
+        })
+      }
     }
     if (action === 'recommendDeactivation') {
       setDeactivationRecommended(true)
     }
     if (id && (action === 'submit' || action === 'approve' || action === 'reject')) {
+      const timestampLabel = new Date().toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+      if (isBusinessUnit && action === 'submit') {
+        saveAssessmentContribution(id, {
+          key: 'business-unit',
+          team: 'Business Unit',
+          role: 'Business Unit Reviewer',
+          actorName: currentUser.name,
+          actorRole: currentUser.role,
+          decision: 'Submitted',
+          timestampLabel,
+          businessAssessmentValues,
+          comment: businessUnitComment,
+        })
+      } else if (isFinalApprover) {
+        saveAssessmentContribution(id, {
+          key: 'group-head-orm',
+          team: 'ORM',
+          role: currentUser.role,
+          actorName: currentUser.name,
+          actorRole: currentUser.role,
+          decision: action === 'approve' ? 'Approved' : 'Rejected',
+          timestampLabel,
+          comment,
+        })
+      } else {
+        const completeRating = areORMAssessmentCriteriaComplete(ormAssessmentCriteriaValues)
+        saveAssessmentContribution(id, {
+          key: contributionKey,
+          team: 'ORM',
+          role: currentUser.isChecker ? 'Checker' : 'Maker',
+          actorName: currentUser.name,
+          actorRole: currentUser.role,
+          decision: action === 'submit' ? 'Submitted' : action === 'approve' ? 'Approved' : 'Rejected',
+          timestampLabel,
+          summaryValues,
+          ormAssessmentCriteria: ormAssessmentCriteriaValues,
+          assessmentUnit: 'orm',
+          unitRating: completeRating ? calculateORMAssessmentScore(ormAssessmentCriteriaValues) : undefined,
+          operationalRisks,
+          comment,
+        })
+      }
       appendWorkflowHistoryEntry(id, {
         stageKey: currentWorkflowStageKey(),
         decision: action === 'submit' ? 'submitted' : action === 'approve' ? 'approved' : 'rejected',
         actorName: currentUser.name,
         actorRole: currentUser.role,
-        timestampLabel: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-        comment: action === 'submit' ? undefined : comment,
+        timestampLabel,
+        comment: action === 'submit' ? (isBusinessUnit ? businessUnitComment : comment) || undefined : comment,
       })
     }
     if (isCaseCompletingAction && id) {
@@ -264,11 +384,13 @@ function CaseReview() {
 
       {tab === 'documentReview' && (
         <DocumentReviewTab
-          items={getDocumentComparisons()}
+          items={getDocumentComparisons(request.vendorId)}
           deactivationRecommended={deactivationRecommended}
           onRecommendDeactivation={() => startAction('recommendDeactivation')}
           onNext={() => setTab(isBusinessUnit ? 'businessAssessment' : 'summary')}
-          readOnly={isChecker}
+          readOnly={isChecker || isICSGLimitedViewer}
+          vendorId={request.vendorId}
+          canEditExpiry={currentUser.isReviewer || currentUser.isGroupHead}
         />
       )}
 
@@ -277,11 +399,14 @@ function CaseReview() {
           values={businessAssessmentValues}
           onChange={(key, value) => setBusinessAssessmentValues((prev) => ({ ...prev, [key]: value }))}
           onBack={() => setTab(isBusinessUnit ? 'documentReview' : 'assessment')}
-          readOnly={isChecker}
+          readOnly={isChecker || isICSGLimitedViewer}
           isFinalTab={isBusinessUnit}
+          showComment={isBusinessUnit || isICSGLimitedViewer}
           onNext={() => setTab('riskAssessment')}
           onSubmit={() => startAction('submit')}
           submitDisabled={submitDisabled}
+          comment={businessUnitComment}
+          onCommentChange={setBusinessUnitComment}
         />
       )}
 
@@ -291,29 +416,30 @@ function CaseReview() {
           onChange={(key, value) => setSummaryValues((prev) => ({ ...prev, [key]: value }))}
           onBack={() => setTab('documentReview')}
           onNext={() => setTab('assessment')}
-          readOnly={isChecker}
+          readOnly={isChecker || isICSGLimitedViewer}
         />
       )}
 
       {tab === 'assessment' && (
-        <VendorAssessmentTab
-          ratings={ratings}
-          onRate={(paramKey, rating: RatingKey) => setRatings((prev) => ({ ...prev, [paramKey]: rating }))}
+        <ORMAssessmentTab
+          values={ormAssessmentCriteriaValues}
+          onChange={handleORMCriterionChange}
           onBack={() => setTab('summary')}
-          readOnly={isChecker}
-          isFinalTab={false}
+          readOnly={isChecker || isICSGLimitedViewer}
           onNext={() => setTab(isFinalApprover ? 'businessAssessment' : 'riskAssessment')}
         />
       )}
 
       {tab === 'riskAssessment' && (
         <RiskAssessmentTab
-          value={operationalRisk}
-          onChange={setOperationalRisk}
+          value={operationalRisks}
+          onChange={setOperationalRisks}
           onBack={() => setTab(isFinalApprover ? 'businessAssessment' : 'assessment')}
-          readOnly={isChecker}
+          readOnly={isChecker || isICSGLimitedViewer}
+          viewOnly={isICSGLimitedViewer}
           onSubmit={() => startAction('submit')}
           submitDisabled={submitDisabled}
+          approveDisabled={submitDisabled}
           onApprove={() => startAction('approve')}
           onReject={() => startAction('reject')}
           comment={comment}

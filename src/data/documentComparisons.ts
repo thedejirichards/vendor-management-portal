@@ -1,7 +1,8 @@
 import type { DocumentComparisonItem } from '../types/document'
+import { getDocumentExpiryDate } from './vendorDocuments'
 
-export function getDocumentComparisons(): DocumentComparisonItem[] {
-  return [
+export function getDocumentComparisons(vendorId = ''): DocumentComparisonItem[] {
+  const comparisons: DocumentComparisonItem[] = [
     {
       docId: 'DOC-001',
       title: 'Company Profile',
@@ -129,4 +130,20 @@ export function getDocumentComparisons(): DocumentComparisonItem[] {
       updated: { name: 'Service_Level_Agreement_2026_Updated.pdf', uploadedLabel: '2026-03-14', sizeLabel: '1.9 MB' },
     },
   ]
+
+  if (!vendorId) return comparisons
+
+  return comparisons.map((item) => ({
+    ...item,
+    existing: {
+      ...item.existing,
+      expiryDate: getDocumentExpiryDate(vendorId, item.existing.name, item.existing.expiryDate ?? ''),
+    },
+    updated: item.updated
+      ? {
+          ...item.updated,
+          expiryDate: getDocumentExpiryDate(vendorId, item.updated.name, item.updated.expiryDate ?? ''),
+        }
+      : null,
+  }))
 }

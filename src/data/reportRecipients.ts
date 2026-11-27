@@ -9,6 +9,16 @@ export interface ReportRecipient {
 
 export function onboardingReportRecipients(): ReportRecipient[] {
   return users
+    .filter(
+      (u) =>
+        u.id !== 'chief-compliance-officer' &&
+        (u.isReviewer || u.isGroupHead || u.id === 'initiator'),
+    )
+    .map((u) => ({ name: u.name, role: u.role, email: u.email }))
+}
+
+export function partnerOnboardingReportRecipients(): ReportRecipient[] {
+  return users
     .filter((u) => u.isReviewer || u.isGroupHead || u.id === 'initiator')
     .map((u) => ({ name: u.name, role: u.role, email: u.email }))
 }

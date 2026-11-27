@@ -10,6 +10,10 @@ interface ApprovalChainTabProps {
   onApprove: () => void
   onReject: () => void
   groupHeadComments?: ApprovalChainComment[]
+  groupHeadsTabLabel?: string
+  complianceRating?: number | null
+  onComplianceRatingChange?: (rating: number | null) => void
+  approveDisabled?: boolean
 }
 
 function CommentCard({ title, entry }: { title: string; entry: ApprovalChainComment }) {
@@ -36,6 +40,10 @@ export default function ApprovalChainTab({
   onApprove,
   onReject,
   groupHeadComments = [],
+  groupHeadsTabLabel = 'Group Heads',
+  complianceRating,
+  onComplianceRatingChange,
+  approveDisabled = false,
 }: ApprovalChainTabProps) {
   const [activeStream, setActiveStream] = useState<string>(approvalChainStreams[0].key)
   const stream = approvalChainStreams.find((s) => s.key === activeStream)
@@ -70,7 +78,7 @@ export default function ApprovalChainTab({
                 activeStream === GROUP_HEADS_KEY ? 'border-brand-600 text-brand-600' : 'border-transparent text-slate-400 hover:text-slate-600'
               }`}
             >
-              Group Heads
+              {groupHeadsTabLabel}
             </button>
           )}
         </div>
@@ -90,6 +98,30 @@ export default function ApprovalChainTab({
       <div className="rounded-2xl border border-slate-200 bg-white p-6">
         <h3 className="font-bold text-slate-900">Comment</h3>
         <p className="mt-1 text-sm text-slate-500">Review all approval chain comments above and provide your decision</p>
+
+        {onComplianceRatingChange && (
+          <div className="mt-5">
+            <label htmlFor="compliance-risk-rating" className="text-sm font-semibold text-slate-800">
+              Compliance Risk Rating (0-100) <span className="text-red-500">*</span>
+            </label>
+            <input
+              id="compliance-risk-rating"
+              type="number"
+              min={0}
+              max={100}
+              step={0.1}
+              value={complianceRating ?? ''}
+              onChange={(event) => {
+                const value = event.target.value
+                onComplianceRatingChange(value === '' ? null : Number(value))
+              }}
+              className="mt-2 w-full rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              This rating is used as the Compliance input to the calculated overall vendor risk rating.
+            </p>
+          </div>
+        )}
 
         <label htmlFor="group-head-comment" className="mt-5 block text-sm font-semibold text-slate-800">
           Comments <span className="text-red-500">*</span>
@@ -122,7 +154,7 @@ export default function ApprovalChainTab({
           <button
             type="button"
             onClick={onApprove}
-            disabled={!comment.trim()}
+            disabled={!comment.trim() || approveDisabled}
             className="rounded-lg bg-brand-600 px-6 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
           >
             Approve

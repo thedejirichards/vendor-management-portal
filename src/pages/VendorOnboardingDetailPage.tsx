@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AlertTriangle, ExternalLink, Send } from 'lucide-react'
 import Breadcrumb from '../components/Breadcrumb'
 import OnboardingStatusBadge from '../components/OnboardingStatusBadge'
 import DocumentCategoryCard from '../components/DocumentCategoryCard'
 import DocumentsTab from '../components/DocumentsTab'
+import VendorQualificationFormCard from '../components/VendorQualificationFormCard'
+import PartnerInitiatorDetailsForm from '../components/PartnerInitiatorDetailsForm'
+import RejectInformationModal from '../components/RejectInformationModal'
 import AssessmentSummaryTab from '../components/AssessmentSummaryTab'
+import ORMAssessmentTab from '../components/ORMAssessmentTab'
 import VendorAssessmentTab from '../components/VendorAssessmentTab'
 import RiskAssessmentTab from '../components/RiskAssessmentTab'
 import MakersAssessmentTab from '../components/MakersAssessmentTab'
@@ -12,22 +17,67 @@ import ApprovalChainTab from '../components/ApprovalChainTab'
 import WorkflowHistoryTab from '../components/WorkflowHistoryTab'
 import ConfirmSubmissionModal from '../components/ConfirmSubmissionModal'
 import SubmittedSuccessModal from '../components/SubmittedSuccessModal'
-import { onboardingSubmissions, updateOnboardingSubmissionStatus } from '../data/onboardingSubmissions'
+import {
+  createVendorCaseAndSubmit,
+  emptyVendorInitiatorDetails,
+  isVendorInitiatorDetailsComplete,
+  onboardingSubmissions,
+  proceedToStage2VendorForms,
+  rejectVendorInformationForResubmission,
+  updateOnboardingSubmissionStatus,
+} from '../data/onboardingSubmissions'
 import { getVendorDocuments } from '../data/vendorDocuments'
+import { updateVendorRiskCategory } from '../data/vendors'
+import {
+  getVendorQualificationForm,
+  isVendorEssentialInformationComplete,
+  type VendorEssentialInformation,
+} from '../data/vendorQualificationForms'
 import { assessmentSummaryFields } from '../data/assessmentSummaryFields'
-import { riskAssessmentParameters, testScoreScenarios } from '../data/riskAssessmentParameters'
-import { getReviewData, saveReviewData } from '../data/reviewData'
+import {
+  calculateTotalAssessmentScore,
+  getICSGBand,
+  riskAssessmentParameters,
+  testScoreScenarios,
+} from '../data/riskAssessmentParameters'
+import {
+  areORMAssessmentCriteriaComplete,
+  calculateORMAssessmentScore,
+  createEmptyORMAssessmentCriteria,
+  updateORMAssessmentCriterion,
+} from '../data/ormAssessmentCriteria'
+import {
+  getLatestAssessmentContribution,
+  getReviewData,
+  saveAssessmentContribution,
+  saveReviewData,
+  saveUnitRiskRating,
+  type AssessmentUnit,
+} from '../data/reviewData'
 import { saveCaseCompletion } from '../data/caseCompletions'
 import { getWorkflowHistory, appendWorkflowHistoryEntry } from '../data/workflowHistory'
 import { onboardingWorkflowStages } from '../data/workflowStages'
 import { onboardingReportRecipients, groupEmailRecipient } from '../data/reportRecipients'
-import { emptyOperationalRiskEntry, sampleOperationalRiskEntry, isOperationalRiskEntryComplete } from '../data/operationalRisk'
+import {
+  areOperationalRiskEntriesComplete,
+  emptyOperationalRiskEntry,
+  normalizeOperationalRiskEntries,
+  sampleOperationalRiskEntry,
+} from '../data/operationalRisk'
 import { groupHeadApprovals, type ApprovalChainComment } from '../data/approvalChain'
 import { useCurrentUser } from '../context/useCurrentUser'
-import type { AssessmentSummaryValues, OperationalRiskEntry, RatingKey, RiskAssessmentRatings } from '../types/assessment'
+import type {
+  AssessmentSummaryValues,
+  OperationalRiskEntry,
+  ORMAssessmentCriteriaValues,
+  ORMAssessmentCriterionValue,
+  RatingKey,
+  RiskAssessmentRatings,
+} from '../types/assessment'
+import type { VendorInitiatorDetails } from '../types/onboarding'
 
 type ReviewTab = 'documents' | 'summary' | 'assessment' | 'riskAssessment' | 'workflowHistory'
-type ReviewAction = 'submit' | 'approve' | 'reject'
+type ReviewAction = 'submit' | 'approve' | 'reject' | 'shareForms'
 type GroupHeadTab = 'makersAssessment' | 'documents' | 'riskAssessment' | 'approvalChain' | 'workflowHistory'
 type InitiatorTab = 'documents' | 'workflowHistory'
 
@@ -55,6 +105,14 @@ const actionCopy: Record<
     confirmClassName: 'bg-brand-600 text-white hover:bg-brand-700',
     successTitle: 'Submitted Successfully',
     successMessage: 'The request has been submitted.',
+  },
+  shareForms: {
+    title: 'Proceed to Next Stage',
+    message: 'Are you sure the initial vendor feedback is satisfactory and you want to share the full onboarding forms with the vendor?',
+    confirmLabel: 'Share Forms',
+    confirmClassName: 'bg-brand-600 text-white hover:bg-brand-700',
+    successTitle: 'Onboarding Forms Shared',
+    successMessage: 'The full onboarding forms have been shared with the vendor for completion.',
   },
   approve: {
     title: 'Confirm Approval',
@@ -100,24 +158,72 @@ function SubmissionReview() {
   const stored = id ? getReviewData(id) : undefined
   const workflowEntries = id ? getWorkflowHistory(id) : []
   const isCheckerOrGroupHead = currentUser.isChecker || currentUser.isGroupHead
+  const assessmentUnit: AssessmentUnit = currentUser.reviewStream === 'orm' ? 'orm' : 'icsg'
+  const assessmentRole = currentUser.isChecker ? 'checker' : 'maker'
+  const assessmentContributionKey = `${assessmentUnit}-${assessmentRole}`
+  const savedAssessmentContribution = getLatestAssessmentContribution(
+    stored?.reviewContributions,
+    assessmentContributionKey,
+  )
+  const savedMakerContribution = getLatestAssessmentContribution(
+    stored?.reviewContributions,
+    `${assessmentUnit}-maker`,
+  )
+  const savedGroupHeadContribution = currentUser.isGroupHead
+    ? getLatestAssessmentContribution(stored?.reviewContributions, currentUser.id)
+    : undefined
 
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [rejectInfoOpen, setRejectInfoOpen] = useState(false)
   const [successOpen, setSuccessOpen] = useState(false)
+  const [successOverride, setSuccessOverride] = useState<{ title: string; message: string } | null>(null)
   const [action, setAction] = useState<ReviewAction>('submit')
   const [tab, setTab] = useState<ReviewTab>('documents')
   const [initiatorTab, setInitiatorTab] = useState<InitiatorTab>('documents')
   const [groupHeadTab, setGroupHeadTab] = useState<GroupHeadTab>('makersAssessment')
-  const [groupHeadComment, setGroupHeadComment] = useState('')
-  const [checkerComment, setCheckerComment] = useState('')
+  const [assessmentComment, setAssessmentComment] = useState(
+    () => savedAssessmentContribution?.comment ?? savedGroupHeadContribution?.comment ?? '',
+  )
+  const [complianceRiskRating, setComplianceRiskRating] = useState<number | null>(
+    () => stored?.unitRatings?.compliance ?? null,
+  )
+  const [initiatorDetails, setInitiatorDetails] = useState<VendorInitiatorDetails>(
+    () =>
+      submission?.status === 'Form Returned'
+        ? emptyVendorInitiatorDetails
+        : stored?.vendorInitiatorDetails ?? submission?.initiatorDetails ?? emptyVendorInitiatorDetails,
+  )
   const [summaryValues, setSummaryValues] = useState<AssessmentSummaryValues>(
-    () => stored?.summaryValues ?? (isCheckerOrGroupHead ? sampleSummaryValues() : {}),
+    () =>
+      savedAssessmentContribution?.summaryValues ??
+      savedMakerContribution?.summaryValues ??
+      stored?.summaryValues ??
+      (isCheckerOrGroupHead ? sampleSummaryValues() : {}),
   )
   const [ratings, setRatings] = useState<RiskAssessmentRatings>(
-    () => stored?.ratings ?? (isCheckerOrGroupHead ? sampleRatings() : {}),
+    () =>
+      savedAssessmentContribution?.ratings ??
+      savedMakerContribution?.ratings ??
+      (currentUser.isReviewer ? (isCheckerOrGroupHead ? sampleRatings() : {}) : stored?.ratings ?? {}),
   )
-  const [operationalRisk, setOperationalRisk] = useState<OperationalRiskEntry>(
-    () => stored?.operationalRisk ?? (isCheckerOrGroupHead ? sampleOperationalRiskEntry : emptyOperationalRiskEntry),
+  const [ormAssessmentCriteriaValues, setOrmAssessmentCriteriaValues] = useState<ORMAssessmentCriteriaValues>(
+    () =>
+      savedAssessmentContribution?.ormAssessmentCriteria ??
+      savedMakerContribution?.ormAssessmentCriteria ??
+      stored?.ormAssessmentCriteria ??
+      createEmptyORMAssessmentCriteria(),
   )
+  const [operationalRisks, setOperationalRisks] = useState<OperationalRiskEntry[]>(() => {
+    const savedRisks = normalizeOperationalRiskEntries(
+      savedAssessmentContribution?.operationalRisks ??
+        savedMakerContribution?.operationalRisks ??
+        stored?.operationalRisks,
+      stored?.operationalRisk,
+    )
+    return savedRisks.length > 0
+      ? savedRisks
+      : [{ ...(isCheckerOrGroupHead ? sampleOperationalRiskEntry : emptyOperationalRiskEntry) }]
+  })
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -132,10 +238,21 @@ function SubmissionReview() {
     )
   }
 
-  const documentCategories = getVendorDocuments(submission.vendorName).filter(
+  const documentCategories = getVendorDocuments(submission.vendorName, submission.vendorId).filter(
     (category) => category.title !== 'SLA Document',
   )
   const documentCount = documentCategories.reduce((sum, category) => sum + category.files.length, 0)
+  const submittedQualificationForm = getVendorQualificationForm(submission)
+  const hasFullVendorSubmission =
+    submission.status === 'Form Returned' && submission.resubmissionStage === 'stage2'
+  const essentialInformationForView: VendorEssentialInformation = {
+    organizationDetails: submittedQualificationForm.organizationDetails,
+    financialHealth: submittedQualificationForm.financialHealth,
+    operationalCapacity: submittedQualificationForm.operationalCapacity,
+    complianceGovernance: submittedQualificationForm.complianceGovernance,
+    reputationalFitness: submittedQualificationForm.reputationalFitness,
+  }
+  const qualificationForm = submittedQualificationForm
 
   // Any group head rejecting halts the process; only the Integrated Reviewer's
   // approval (the top of the escalation chain, see [[approval_chain_flow]]) completes it.
@@ -143,8 +260,40 @@ function SubmissionReview() {
   const isCaseCompletingAction =
     currentUser.isGroupHead && ((action === 'approve' && isFinalApprover) || action === 'reject')
   const reportRecipients = isCaseCompletingAction
-    ? [...onboardingReportRecipients(), groupEmailRecipient(submission.businessUnit)]
+    ? [...onboardingReportRecipients(), groupEmailRecipient(initiatorDetails.businessUnit || submission.businessUnit)]
     : []
+
+  function handleRatingChange(parameterKey: string, rating: RatingKey) {
+    const nextRatings = { ...ratings, [parameterKey]: rating }
+    setRatings(nextRatings)
+    if (id && currentUser.isReviewer && assessmentUnit === 'icsg') {
+      const complete = riskAssessmentParameters.every((parameter) => nextRatings[parameter.key])
+      saveUnitRiskRating(id, 'icsg', complete ? calculateTotalAssessmentScore(nextRatings) : null)
+    }
+  }
+
+  function handleORMCriterionChange(
+    criterionKey: string,
+    field: keyof ORMAssessmentCriterionValue,
+    value: string | RatingKey | null,
+  ) {
+    const nextValues = updateORMAssessmentCriterion(ormAssessmentCriteriaValues, criterionKey, field, value)
+    setOrmAssessmentCriteriaValues(nextValues)
+    if (id && currentUser.isReviewer) {
+      saveReviewData(id, { ormAssessmentCriteria: nextValues })
+      saveUnitRiskRating(
+        id,
+        'orm',
+        areORMAssessmentCriteriaComplete(nextValues) ? calculateORMAssessmentScore(nextValues) : null,
+      )
+    }
+  }
+
+  function handleComplianceRatingChange(rating: number | null) {
+    if (rating !== null && (!Number.isFinite(rating) || rating < 0 || rating > 100)) return
+    setComplianceRiskRating(rating)
+    if (id) saveUnitRiskRating(id, 'compliance', rating)
+  }
 
   // Maps the acting user to their stage in onboardingWorkflowStages.
   function currentWorkflowStageKey(): string {
@@ -155,8 +304,118 @@ function SubmissionReview() {
 
   function handleConfirm() {
     setConfirmOpen(false)
+    setSuccessOverride(null)
+
+    if (currentUser.role === 'Initiator - Procurement' && action === 'shareForms' && id) {
+      proceedToStage2VendorForms(id)
+      appendWorkflowHistoryEntry(id, {
+        stageKey: 'initiated-stage1',
+        decision: 'approved',
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        timestampLabel: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+        comment: 'Initial vendor feedback approved; full onboarding forms shared with vendor.',
+      })
+      setSuccessOpen(true)
+      return
+    }
+
+    if (currentUser.role === 'Initiator - Procurement' && action === 'submit' && id) {
+      const createdCaseId = createVendorCaseAndSubmit(id, initiatorDetails)
+      saveReviewData(id, {
+        summaryValues,
+        ratings,
+        operationalRisks,
+        vendorInitiatorDetails: initiatorDetails,
+      })
+      appendWorkflowHistoryEntry(id, {
+        stageKey: 'initiated',
+        decision: 'submitted',
+        actorName: currentUser.name,
+        actorRole: currentUser.role,
+        timestampLabel: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+        comment: `Case ${createdCaseId} created for ${initiatorDetails.businessUnit} (${initiatorDetails.vendorClass} · ${initiatorDetails.locationOfIncorporation} · ${initiatorDetails.businessStage}).`,
+      })
+      setSuccessOverride({
+        title: `Case ${createdCaseId} Created`,
+        message: `Vendor information has been verified and Case ${createdCaseId} has been routed to ORM, ICSG, and Compliance reviewers for assessment.`,
+      })
+      setSuccessOpen(true)
+      return
+    }
+
     if (action === 'submit' && id) {
-      saveReviewData(id, { summaryValues, ratings, operationalRisk })
+      saveReviewData(id, {
+        summaryValues,
+        ...(assessmentUnit === 'orm' ? { ormAssessmentCriteria: ormAssessmentCriteriaValues } : { ratings }),
+        operationalRisks,
+        vendorInitiatorDetails: initiatorDetails,
+      })
+    }
+    if (id && (action === 'submit' || action === 'approve' || action === 'reject')) {
+      const timestampLabel = new Date().toLocaleDateString('en-US', {
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      })
+      if (currentUser.isReviewer) {
+        const completeRating =
+          assessmentUnit === 'orm'
+            ? areORMAssessmentCriteriaComplete(ormAssessmentCriteriaValues)
+            : riskAssessmentParameters.every((parameter) => ratings[parameter.key])
+        saveAssessmentContribution(id, {
+          key: assessmentContributionKey,
+          team: assessmentUnit === 'orm' ? 'ORM' : 'ICSG',
+          role: currentUser.isChecker ? 'Checker' : 'Maker',
+          actorName: currentUser.name,
+          actorRole: currentUser.role,
+          decision: action === 'submit' ? 'Submitted' : action === 'approve' ? 'Approved' : 'Rejected',
+          timestampLabel,
+          summaryValues,
+          ...(assessmentUnit === 'orm'
+            ? { ormAssessmentCriteria: ormAssessmentCriteriaValues }
+            : { ratings }),
+          assessmentUnit,
+          unitRating: completeRating
+            ? assessmentUnit === 'orm'
+              ? calculateORMAssessmentScore(ormAssessmentCriteriaValues)
+              : calculateTotalAssessmentScore(ratings)
+            : undefined,
+          operationalRisks: assessmentUnit === 'orm' ? operationalRisks : undefined,
+          comment: assessmentComment,
+        })
+        if (
+          submission &&
+          assessmentUnit === 'icsg' &&
+          currentUser.isChecker &&
+          action === 'approve' &&
+          completeRating
+        ) {
+          updateVendorRiskCategory(submission.vendorId, getICSGBand(calculateTotalAssessmentScore(ratings)).label)
+        }
+      } else if (currentUser.isGroupHead) {
+        const team =
+          currentUser.id === 'group-head-orm'
+            ? 'ORM'
+            : currentUser.id === 'group-head-icsg'
+              ? 'ICSG'
+              : currentUser.id === 'group-head-compliance'
+                ? 'Compliance'
+                : 'Integrated Review'
+        saveAssessmentContribution(id, {
+          key: currentUser.id,
+          team,
+          role: currentUser.role,
+          actorName: currentUser.name,
+          actorRole: currentUser.role,
+          decision: action === 'approve' ? 'Approved' : 'Rejected',
+          timestampLabel,
+          ...(currentUser.id === 'group-head-compliance'
+            ? { assessmentUnit: 'compliance' as const, unitRating: complianceRiskRating ?? undefined }
+            : {}),
+          comment: assessmentComment,
+        })
+      }
     }
     if (id) {
       appendWorkflowHistoryEntry(id, {
@@ -165,7 +424,7 @@ function SubmissionReview() {
         actorName: currentUser.name,
         actorRole: currentUser.role,
         timestampLabel: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-        comment: action === 'submit' ? undefined : currentUser.isGroupHead ? groupHeadComment : checkerComment,
+        comment: action === 'submit' ? assessmentComment || undefined : assessmentComment,
       })
     }
     if (isCaseCompletingAction && id) {
@@ -175,9 +434,28 @@ function SubmissionReview() {
         decidedByName: currentUser.name,
         decidedByRole: currentUser.role,
         decidedAtLabel: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-        comment: groupHeadComment,
+        comment: assessmentComment,
       })
     }
+    setSuccessOpen(true)
+  }
+
+  function handleRejectInsufficientInfo(reason: string) {
+    if (!id) return
+    setRejectInfoOpen(false)
+    rejectVendorInformationForResubmission(id, reason)
+    appendWorkflowHistoryEntry(id, {
+      stageKey: 'initiated',
+      decision: 'rejected',
+      actorName: currentUser.name,
+      actorRole: currentUser.role,
+      timestampLabel: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      comment: `Insufficient information — sent back to vendor for re-submission: ${reason}`,
+    })
+    setSuccessOverride({
+      title: 'Returned for Re-submission',
+      message: `${submission?.vendorName} has been notified to update their information and re-submit.`,
+    })
     setSuccessOpen(true)
   }
 
@@ -191,7 +469,52 @@ function SubmissionReview() {
     setConfirmOpen(true)
   }
 
-  if (!currentUser.isReviewer && !currentUser.isGroupHead) {
+  if (currentUser.role === 'Initiator - Procurement') {
+    const canSubmitInitiatorForm =
+      submission.status === 'Form Returned' &&
+      submission.resubmissionStage === 'stage2' &&
+      !submission.rejectionReason &&
+      isVendorInitiatorDetailsComplete(initiatorDetails) &&
+      isVendorEssentialInformationComplete(essentialInformationForView)
+    const isFullVendorFormReturned =
+      submission.status === 'Form Returned' &&
+      submission.resubmissionStage === 'stage2' &&
+      !submission.rejectionReason
+    const initiatorReadOnly = submission.status !== 'Form Returned' || !isFullVendorFormReturned
+
+    if (submission.status === 'Form Shared') {
+      return (
+        <div>
+          <Breadcrumb items={[{ label: 'Vendor Onboarding', to: '/vendor-onboarding' }, 'View']} />
+
+          <div className="mt-3 flex items-start justify-between gap-4">
+            <div>
+              <h1 className="text-3xl font-bold text-slate-900">{submission.vendorName}</h1>
+              <p className="mt-1 text-slate-500">Vendor ID: {submission.vendorId}</p>
+            </div>
+            <OnboardingStatusBadge status={submission.status} />
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:grid-cols-3">
+            <div>
+              <p className="text-sm font-medium text-slate-500">Name of Vendor</p>
+              <p className="mt-1.5 font-semibold text-slate-900">{submission.vendorName}</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500">Email Address</p>
+              <p className="mt-1.5 font-semibold text-slate-900">{submission.vendorEmail ?? '—'}</p>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500">Date Form was Shared</p>
+              <p className="mt-1.5 font-semibold text-slate-900">
+                {submission.formSharedLabel ?? submission.submittedLabel}
+              </p>
+            </div>
+          </div>
+        </div>
+      )
+    }
+
     return (
       <div>
         <Breadcrumb items={[{ label: 'Vendor Onboarding', to: '/vendor-onboarding' }, 'View']} />
@@ -201,6 +524,12 @@ function SubmissionReview() {
             <h1 className="text-3xl font-bold text-slate-900">{submission.vendorName}</h1>
             <p className="mt-1 text-slate-500">
               Vendor ID: {submission.vendorId}
+              {submission.caseId && (
+                <>
+                  <span className="mx-1.5">&middot;</span>
+                  Case ID: {submission.caseId}
+                </>
+              )}
               <span className="mx-1.5">&middot;</span>
               Submitted: {submission.submittedLabel}
             </p>
@@ -225,23 +554,125 @@ function SubmissionReview() {
 
         {initiatorTab === 'documents' && (
           <>
-            <div className="mt-4 rounded-2xl border border-slate-200 bg-white px-6">
-              <div className="divide-y divide-slate-200">
-                {documentCategories.map((category) => (
-                  <DocumentCategoryCard key={category.title} category={category} />
-                ))}
+            {submission.status === 'Form Returned' && !submission.rejectionReason && submission.resubmissionStage !== 'stage2' && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-indigo-200 bg-indigo-50 px-5 py-4 text-sm text-indigo-800">
+                <div className="flex items-center gap-3">
+                  <Send className="h-5 w-5 shrink-0 text-indigo-600" />
+                  <div>
+                    <p>
+                      <strong>Stage 1 Feedback Received:</strong> Review the vendor&apos;s initial response below and
+                      proceed to share the full onboarding forms.
+                    </p>
+                    {submission.vendorInitialFeedback && (
+                      <p className="mt-1 whitespace-pre-wrap">{submission.vendorInitialFeedback}</p>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => startAction('submit')}
-                className="rounded-lg bg-brand-600 px-8 py-3 font-semibold text-white hover:bg-brand-700"
-              >
-                Submit
-              </button>
-            </div>
+            {submission.status === 'Form Returned' && submission.rejectionReason && (
+              <div className="mt-4 flex flex-wrap items-start justify-between gap-4 rounded-xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-800">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+                  <div>
+                    <p className="font-semibold">Information Rejected — Awaiting Vendor Re-submission</p>
+                    {submission.rejectionReason && <p className="mt-1">{submission.rejectionReason}</p>}
+                  </div>
+                </div>
+                <Link
+                  to={`/vendor-onboarding/${submission.id}/vendor-form`}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
+                >
+                  Vendor Re-submission Form
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {(hasFullVendorSubmission ||
+              submission.status === 'Pending' ||
+              submission.status === 'Approved' ||
+              submission.status === 'Rejected') && (
+              <VendorQualificationFormCard form={qualificationForm} />
+            )}
+
+            {(hasFullVendorSubmission ||
+              submission.status === 'Pending' ||
+              submission.status === 'Approved' ||
+              submission.status === 'Rejected') && (
+              <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50/70 px-6 py-4">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900">Additional Documents</h2>
+                    <p className="mt-0.5 text-sm text-slate-500">
+                      Uploaded compliance, legal, financial, and operational documentation ({documentCount} files)
+                    </p>
+                  </div>
+                </div>
+                <div className="divide-y divide-slate-200 px-6">
+                  {documentCategories.map((category) => (
+                    <DocumentCategoryCard
+                      key={category.title}
+                      category={category}
+                      vendorId={submission.vendorId}
+                      canEditExpiry={currentUser.isReviewer || currentUser.isGroupHead}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {(hasFullVendorSubmission ||
+              submission.status === 'Pending' ||
+              submission.status === 'Approved' ||
+              submission.status === 'Rejected') && (
+              <PartnerInitiatorDetailsForm
+                value={initiatorDetails}
+                onChange={setInitiatorDetails}
+                readOnly={initiatorReadOnly}
+                entityType="vendor"
+              />
+            )}
+
+            {submission.status === 'Form Returned' && !submission.rejectionReason && submission.resubmissionStage !== 'stage2' && (
+              <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRejectInfoOpen(true)}
+                  className="rounded-lg border border-red-600 bg-white px-6 py-3 font-semibold text-red-600 hover:bg-red-50"
+                >
+                  Reject (Insufficient Info)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => startAction('shareForms')}
+                  className="rounded-lg bg-brand-600 px-8 py-3 font-semibold text-white hover:bg-brand-700"
+                >
+                  Approve &amp; Share Onboarding Forms
+                </button>
+              </div>
+            )}
+
+            {submission.status === 'Form Returned' && submission.resubmissionStage === 'stage2' && (
+              <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRejectInfoOpen(true)}
+                  className="rounded-lg border border-red-600 bg-white px-6 py-3 font-semibold text-red-600 hover:bg-red-50"
+                >
+                  Reject (Insufficient Info)
+                </button>
+                <button
+                  type="button"
+                  disabled={!canSubmitInitiatorForm}
+                  onClick={() => startAction('submit')}
+                  className="rounded-lg bg-brand-600 px-8 py-3 font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                >
+                  Submit &amp; Create Case
+                </button>
+              </div>
+            )}
           </>
         )}
 
@@ -249,21 +680,47 @@ function SubmissionReview() {
           <WorkflowHistoryTab stages={onboardingWorkflowStages} entries={workflowEntries} />
         )}
 
+        <RejectInformationModal
+          open={rejectInfoOpen}
+          partnerName={submission.vendorName}
+          entityLabel="vendor"
+          onCancel={() => setRejectInfoOpen(false)}
+          onConfirm={handleRejectInsufficientInfo}
+        />
         <ConfirmSubmissionModal
           open={confirmOpen}
           onCancel={() => setConfirmOpen(false)}
           onConfirm={handleConfirm}
-          title={actionCopy[action].title}
-          message={actionCopy[action].message}
+          title={
+            action === 'submit'
+              ? 'Create Case & Submit for Assessment'
+              : actionCopy[action].title
+          }
+          message={
+            action === 'submit'
+              ? 'Are you sure the vendor information is satisfactory and you want to create a case for ORM, ICSG, and Compliance review?'
+              : actionCopy[action].message
+          }
           confirmLabel={actionCopy[action].confirmLabel}
           confirmClassName={actionCopy[action].confirmClassName}
         />
         <SubmittedSuccessModal
           open={successOpen}
           onClose={handleCloseSuccess}
-          title={actionCopy[action].successTitle}
-          message={actionCopy[action].successMessage}
+          title={successOverride?.title ?? actionCopy[action].successTitle}
+          message={successOverride?.message ?? actionCopy[action].successMessage}
         />
+      </div>
+    )
+  }
+
+  if (!currentUser.isReviewer && !currentUser.isGroupHead) {
+    return (
+      <div>
+        <Breadcrumb items={[{ label: 'Vendor Onboarding', to: '/vendor-onboarding' }, 'View']} />
+        <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800">
+          Vendor onboarding actions are available to Procurement users only.
+        </p>
       </div>
     )
   }
@@ -323,26 +780,42 @@ function SubmissionReview() {
         </div>
 
         {groupHeadTab === 'makersAssessment' && (
-          <MakersAssessmentTab
-            summaryValues={summaryValues}
-            ratings={ratings}
-            submittedLabel={submission.submittedLabel}
-            onNext={() => setGroupHeadTab('documents')}
-          />
+          assessmentUnit === 'orm' ? (
+            <ORMAssessmentTab
+              values={savedMakerContribution?.ormAssessmentCriteria ?? createEmptyORMAssessmentCriteria()}
+              readOnly
+              onNext={() => setGroupHeadTab('documents')}
+            />
+          ) : (
+            <MakersAssessmentTab
+              summaryValues={summaryValues}
+              ratings={ratings}
+              submittedLabel={submission.submittedLabel}
+              onNext={() => setGroupHeadTab('documents')}
+              riskBandForScore={getICSGBand}
+              comment={savedMakerContribution?.comment}
+            />
+          )
         )}
 
         {groupHeadTab === 'documents' && (
-          <DocumentsTab
-            categories={documentCategories}
-            onBack={() => setGroupHeadTab('makersAssessment')}
-            onNext={() => setGroupHeadTab('riskAssessment')}
-          />
+          <>
+            <PartnerInitiatorDetailsForm value={initiatorDetails} entityType="vendor" readOnly />
+            <VendorQualificationFormCard form={qualificationForm} />
+            <DocumentsTab
+              categories={documentCategories}
+              vendorId={submission.vendorId}
+              canEditExpiry={currentUser.isReviewer || currentUser.isGroupHead}
+              onBack={() => setGroupHeadTab('makersAssessment')}
+              onNext={() => setGroupHeadTab('riskAssessment')}
+            />
+          </>
         )}
 
         {groupHeadTab === 'riskAssessment' && (
           <RiskAssessmentTab
-            value={operationalRisk}
-            onChange={setOperationalRisk}
+            value={operationalRisks}
+            onChange={setOperationalRisks}
             onBack={() => setGroupHeadTab('documents')}
             readOnly
             title="ORM Risk Assessment"
@@ -355,11 +828,16 @@ function SubmissionReview() {
         {groupHeadTab === 'approvalChain' && (
           <ApprovalChainTab
             onBack={() => setGroupHeadTab('riskAssessment')}
-            comment={groupHeadComment}
-            onCommentChange={setGroupHeadComment}
+            comment={assessmentComment}
+            onCommentChange={setAssessmentComment}
             onApprove={() => startAction('approve')}
             onReject={() => startAction('reject')}
             groupHeadComments={priorGroupHeadComments}
+            complianceRating={complianceRiskRating}
+            onComplianceRatingChange={
+              currentUser.id === 'group-head-compliance' ? handleComplianceRatingChange : undefined
+            }
+            approveDisabled={currentUser.id === 'group-head-compliance' && complianceRiskRating === null}
           />
         )}
 
@@ -391,14 +869,16 @@ function SubmissionReview() {
   const isChecker = currentUser.isChecker
   const isOrm = currentUser.reviewStream === 'orm'
   const summaryComplete = assessmentSummaryFields.every((field) => (summaryValues[field.key] ?? '').trim() !== '')
-  const assessmentComplete = riskAssessmentParameters.every((param) => ratings[param.key])
-  const operationalRiskComplete = !isOrm || isOperationalRiskEntryComplete(operationalRisk)
+  const assessmentComplete = isOrm
+    ? areORMAssessmentCriteriaComplete(ormAssessmentCriteriaValues)
+    : riskAssessmentParameters.every((param) => ratings[param.key])
+  const operationalRiskComplete = !isOrm || areOperationalRiskEntriesComplete(operationalRisks)
   const submitDisabled = !summaryComplete || !assessmentComplete || !operationalRiskComplete
 
   const tabs: { key: ReviewTab; label: string }[] = [
     { key: 'documents', label: 'View Documents' },
     { key: 'summary', label: 'Assessment Summary' },
-    { key: 'assessment', label: 'Vendor Assessment' },
+    { key: 'assessment', label: isOrm ? 'ORM Assessment' : 'Vendor Assessment' },
     ...(isOrm ? [{ key: 'riskAssessment' as ReviewTab, label: 'Risk Assessment' }] : []),
     { key: 'workflowHistory', label: 'Workflow History' },
   ]
@@ -456,7 +936,18 @@ function SubmissionReview() {
         )}
       </div>
 
-      {tab === 'documents' && <DocumentsTab categories={documentCategories} onNext={() => setTab('summary')} />}
+      {tab === 'documents' && (
+        <>
+          <PartnerInitiatorDetailsForm value={initiatorDetails} entityType="vendor" readOnly />
+          <VendorQualificationFormCard form={qualificationForm} />
+          <DocumentsTab
+            categories={documentCategories}
+            vendorId={submission.vendorId}
+            canEditExpiry={currentUser.isReviewer || currentUser.isGroupHead}
+            onNext={() => setTab('summary')}
+          />
+        </>
+      )}
 
       {tab === 'summary' && (
         <AssessmentSummaryTab
@@ -469,34 +960,46 @@ function SubmissionReview() {
       )}
 
       {tab === 'assessment' && (
-        <VendorAssessmentTab
-          ratings={ratings}
-          onRate={(paramKey, rating: RatingKey) => setRatings((prev) => ({ ...prev, [paramKey]: rating }))}
-          onBack={() => setTab('summary')}
-          readOnly={isChecker}
-          isFinalTab={!isOrm}
-          onNext={() => setTab('riskAssessment')}
-          onSubmit={() => startAction('submit')}
-          submitDisabled={submitDisabled}
-          onApprove={() => startAction('approve')}
-          onReject={() => startAction('reject')}
-          comment={checkerComment}
-          onCommentChange={setCheckerComment}
-        />
+        isOrm ? (
+          <ORMAssessmentTab
+            values={ormAssessmentCriteriaValues}
+            onChange={handleORMCriterionChange}
+            onBack={() => setTab('summary')}
+            onNext={() => setTab('riskAssessment')}
+            readOnly={isChecker}
+          />
+        ) : (
+          <VendorAssessmentTab
+            ratings={ratings}
+            onRate={handleRatingChange}
+            onBack={() => setTab('summary')}
+            readOnly={isChecker}
+            isFinalTab
+            onSubmit={() => startAction('submit')}
+            submitDisabled={submitDisabled}
+            approveDisabled={submitDisabled}
+            riskBandForScore={getICSGBand}
+            onApprove={() => startAction('approve')}
+            onReject={() => startAction('reject')}
+            comment={assessmentComment}
+            onCommentChange={setAssessmentComment}
+          />
+        )
       )}
 
       {tab === 'riskAssessment' && (
         <RiskAssessmentTab
-          value={operationalRisk}
-          onChange={setOperationalRisk}
+          value={operationalRisks}
+          onChange={setOperationalRisks}
           onBack={() => setTab('assessment')}
           readOnly={isChecker}
           onSubmit={() => startAction('submit')}
           submitDisabled={submitDisabled}
+          approveDisabled={submitDisabled}
           onApprove={() => startAction('approve')}
           onReject={() => startAction('reject')}
-          comment={checkerComment}
-          onCommentChange={setCheckerComment}
+          comment={assessmentComment}
+          onCommentChange={setAssessmentComment}
         />
       )}
 

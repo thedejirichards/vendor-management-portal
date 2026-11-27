@@ -1,9 +1,9 @@
 import type { OnboardingStatus } from '../types/onboarding'
 
 const styles: Record<OnboardingStatus, string> = {
-  Invited: 'bg-violet-50 text-violet-600 border-violet-200',
-  Pending: 'bg-amber-50 text-amber-600 border-amber-200',
-  'In Review': 'bg-blue-50 text-blue-600 border-blue-200',
+  'Form Shared': 'bg-sky-50 text-sky-600 border-sky-200',
+  'Form Returned': 'bg-amber-50 text-amber-600 border-amber-200',
+  Pending: 'bg-indigo-50 text-indigo-600 border-indigo-200',
   Approved: 'bg-emerald-50 text-emerald-600 border-emerald-200',
   Rejected: 'bg-red-50 text-red-600 border-red-200',
 }

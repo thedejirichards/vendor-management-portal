@@ -77,8 +77,8 @@ export default function CaseReportView({
         </div>
       </div>
 
-      {sections.map((section) => (
-        <div key={section.title} className="mt-5 rounded-2xl border border-slate-200 bg-white p-6">
+      {sections.map((section, index) => (
+        <div key={`${section.title}-${index}`} className="mt-5 rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-base font-bold text-slate-900">{section.title}</h2>
           <div className="mt-4 flex flex-col gap-4">
             {section.entries.map((entry) => (

@@ -1,5 +1,5 @@
 export type VendorClass = 'Class A' | 'Class B' | 'Class C'
-export type RiskCategory = 'High Risk' | 'Medium Risk' | 'Low Risk'
+export type RiskCategory = 'High Risk' | 'Above Average Risk' | 'Moderate Risk' | 'Low Risk'
 export type VendorStatus = 'Active' | 'Inactive'
 
 export interface Vendor {

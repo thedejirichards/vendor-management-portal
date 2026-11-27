@@ -5,9 +5,11 @@ import RiskBadge from '../components/RiskBadge'
 import DocumentCategoryCard from '../components/DocumentCategoryCard'
 import { vendors } from '../data/vendors'
 import { getVendorDocuments } from '../data/vendorDocuments'
+import { useCurrentUser } from '../context/useCurrentUser'
 
 export default function VendorDetailPage() {
   const { id } = useParams()
+  const { currentUser } = useCurrentUser()
   const vendor = vendors.find((v) => v.id === id)
 
   if (!vendor) {
@@ -19,7 +21,7 @@ export default function VendorDetailPage() {
     )
   }
 
-  const documentCategories = getVendorDocuments(vendor.name)
+  const documentCategories = getVendorDocuments(vendor.name, vendor.vendorId)
 
   return (
     <div>
@@ -66,7 +68,12 @@ export default function VendorDetailPage() {
         <h2 className="border-b border-slate-200 py-4 text-lg font-bold text-slate-900">Documents</h2>
         <div className="divide-y divide-slate-200">
           {documentCategories.map((category) => (
-            <DocumentCategoryCard key={category.title} category={category} />
+            <DocumentCategoryCard
+              key={category.title}
+              category={category}
+              vendorId={vendor.vendorId}
+              canEditExpiry={currentUser.isReviewer || currentUser.isGroupHead}
+            />
           ))}
         </div>
       </div>
