@@ -11,6 +11,7 @@ interface ORMAssessmentTabProps {
   onBack?: () => void
   onNext: () => void
   readOnly?: boolean
+  onFillTestData?: () => void
 }
 
 function formatScore(value: number) {
@@ -23,17 +24,29 @@ export default function ORMAssessmentTab({
   onBack,
   onNext,
   readOnly = false,
+  onFillTestData,
 }: ORMAssessmentTabProps) {
   const totalScore = calculateORMAssessmentScore(values)
   const band = getRiskBand(totalScore)
 
   return (
     <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-6">
-      <div>
-        <h2 className="text-lg font-bold text-slate-900">ORM Assessment Criteria</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          Assess each criterion, select a rating, and record supporting comments or observations.
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-bold text-slate-900">ORM Assessment Criteria</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Assess each criterion, select a rating, and record supporting comments or observations.
+          </p>
+        </div>
+        {!readOnly && onFillTestData && (
+          <button
+            type="button"
+            onClick={onFillTestData}
+            className="shrink-0 rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Fill Test Data
+          </button>
+        )}
       </div>
 
       <div className="mt-6 flex flex-col gap-6">
@@ -107,6 +120,51 @@ export default function ORMAssessmentTab({
                   placeholder="Record evidence, comments, or observations supporting this assessment..."
                   value={value?.comments ?? ''}
                   onChange={(event) => onChange?.(criterion.key, 'comments', event.target.value)}
+                  readOnly={readOnly}
+                  className={`mt-2 w-full resize-none rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                    readOnly ? 'bg-slate-50 text-slate-600' : 'focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20'
+                  }`}
+                />
+              </div>
+
+              <div className="mt-4">
+                <label htmlFor={`orm-residual-rating-${criterion.key}`} className="text-sm font-semibold text-slate-800">
+                  Residual Risk Rating <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id={`orm-residual-rating-${criterion.key}`}
+                  value={value?.residualRiskRating ?? ''}
+                  onChange={(event) =>
+                    onChange?.(
+                      criterion.key,
+                      'residualRiskRating',
+                      event.target.value ? (event.target.value as RatingKey) : null,
+                    )
+                  }
+                  disabled={readOnly}
+                  className={`mt-2 w-full rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-900 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/20 ${
+                    readOnly ? 'bg-slate-50 text-slate-600' : 'bg-white'
+                  }`}
+                >
+                  <option value="">Select residual risk rating...</option>
+                  {ratingOptions.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.label} ({option.multiplierLabel})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-4">
+                <label htmlFor={`orm-residual-details-${criterion.key}`} className="text-sm font-semibold text-slate-800">
+                  Residual Risk Rating Details <span className="text-red-500">*</span>
+                </label>
+                <textarea
+                  id={`orm-residual-details-${criterion.key}`}
+                  rows={3}
+                  placeholder="Provide details supporting the residual risk rating..."
+                  value={value?.residualRiskDetails ?? ''}
+                  onChange={(event) => onChange?.(criterion.key, 'residualRiskDetails', event.target.value)}
                   readOnly={readOnly}
                   className={`mt-2 w-full resize-none rounded-lg border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none ${
                     readOnly ? 'bg-slate-50 text-slate-600' : 'focus:border-brand-600 focus:ring-2 focus:ring-brand-600/20'

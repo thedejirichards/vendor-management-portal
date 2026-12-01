@@ -49,10 +49,10 @@ export function getICSGBand(scoreOutOf100: number): RiskBand & { label: RiskCate
   return { label: 'High Risk', className: 'bg-red-50 text-red-600 border-red-200' }
 }
 
-export function getRiskBand(scoreOutOf100: number): RiskBand {
+export function getRiskBand(scoreOutOf100: number): RiskBand & { label: RiskCategory } {
   if (scoreOutOf100 >= 80) return { label: 'Low Risk', className: 'bg-emerald-50 text-emerald-600 border-emerald-200' }
-  if (scoreOutOf100 >= 60) return { label: 'Medium Risk', className: 'bg-amber-50 text-amber-600 border-amber-200' }
-  if (scoreOutOf100 >= 50) return { label: 'Above Average', className: 'bg-orange-50 text-orange-600 border-orange-200' }
+  if (scoreOutOf100 >= 60) return { label: 'Moderate Risk', className: 'bg-amber-50 text-amber-600 border-amber-200' }
+  if (scoreOutOf100 >= 40) return { label: 'Above Average Risk', className: 'bg-orange-50 text-orange-600 border-orange-200' }
   return { label: 'High Risk', className: 'bg-red-50 text-red-600 border-red-200' }
 }
 

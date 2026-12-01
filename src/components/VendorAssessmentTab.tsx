@@ -11,6 +11,7 @@ import type { RatingKey, RiskAssessmentRatings } from '../types/assessment'
 interface VendorAssessmentTabProps {
   ratings: RiskAssessmentRatings
   onRate: (parameterKey: string, rating: RatingKey) => void
+  onApplyRatings?: (ratings: Record<string, RatingKey>) => void
   onBack: () => void
   readOnly?: boolean
   isFinalTab?: boolean
@@ -32,6 +33,7 @@ function formatScore(value: number) {
 export default function VendorAssessmentTab({
   ratings,
   onRate,
+  onApplyRatings,
   onBack,
   readOnly = false,
   isFinalTab = true,
@@ -52,6 +54,10 @@ export default function VendorAssessmentTab({
   const band = riskBandForScore(totalScore)
 
   function applyScenario(ratings: Record<string, RatingKey>) {
+    if (onApplyRatings) {
+      onApplyRatings(ratings)
+      return
+    }
     for (const [paramKey, rating] of Object.entries(ratings)) {
       onRate(paramKey, rating)
     }

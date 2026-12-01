@@ -18,6 +18,7 @@ import {
   areORMAssessmentCriteriaComplete,
   calculateORMAssessmentScore,
   createEmptyORMAssessmentCriteria,
+  createSampleORMAssessmentCriteria,
   updateORMAssessmentCriterion,
 } from '../data/ormAssessmentCriteria'
 import {
@@ -235,6 +236,15 @@ function CaseReview() {
     }
   }
 
+  function handleFillORMTestData() {
+    const nextValues = createSampleORMAssessmentCriteria()
+    setOrmAssessmentCriteriaValues(nextValues)
+    if (id && !isBusinessUnit) {
+      saveReviewData(id, { ormAssessmentCriteria: nextValues })
+      saveUnitRiskRating(id, 'orm', calculateORMAssessmentScore(nextValues))
+    }
+  }
+
   const isCaseCompletingAction = isFinalApprover && (action === 'approve' || action === 'reject')
   const reportRecipients = isFinalApprover ? [...dueDiligenceReportRecipients(), groupEmailRecipient(request.businessUnit)] : []
 
@@ -424,6 +434,7 @@ function CaseReview() {
         <ORMAssessmentTab
           values={ormAssessmentCriteriaValues}
           onChange={handleORMCriterionChange}
+          onFillTestData={handleFillORMTestData}
           onBack={() => setTab('summary')}
           readOnly={isChecker || isICSGLimitedViewer}
           onNext={() => setTab(isFinalApprover ? 'businessAssessment' : 'riskAssessment')}

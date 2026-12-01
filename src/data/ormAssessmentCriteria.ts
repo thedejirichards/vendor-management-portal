@@ -56,7 +56,28 @@ export function createEmptyORMAssessmentCriteria(): ORMAssessmentCriteriaValues 
   return Object.fromEntries(
     ormAssessmentCriteria.map((criterion) => [
       criterion.key,
-      { assessment: '', rating: null, comments: '' } satisfies ORMAssessmentCriterionValue,
+      {
+        assessment: '',
+        rating: null,
+        comments: '',
+        residualRiskRating: null,
+        residualRiskDetails: '',
+      } satisfies ORMAssessmentCriterionValue,
+    ]),
+  )
+}
+
+export function createSampleORMAssessmentCriteria(): ORMAssessmentCriteriaValues {
+  return Object.fromEntries(
+    ormAssessmentCriteria.map((criterion) => [
+      criterion.key,
+      {
+        assessment: `Test assessment for ${criterion.label}.`,
+        rating: 'satisfactory',
+        comments: `Supporting test comments for ${criterion.label}.`,
+        residualRiskRating: 'acceptable',
+        residualRiskDetails: `Test residual risk details for ${criterion.label}.`,
+      } satisfies ORMAssessmentCriterionValue,
     ]),
   )
 }
@@ -72,7 +93,13 @@ export function calculateORMAssessmentScore(values: ORMAssessmentCriteriaValues)
 export function areORMAssessmentCriteriaComplete(values: ORMAssessmentCriteriaValues): boolean {
   return ormAssessmentCriteria.every((criterion) => {
     const value = values[criterion.key]
-    return Boolean(value?.rating && value.assessment.trim() && value.comments.trim())
+    return Boolean(
+      value?.rating &&
+      value.assessment.trim() &&
+      value.comments.trim() &&
+      value.residualRiskRating &&
+      value.residualRiskDetails.trim()
+    )
   })
 }
 

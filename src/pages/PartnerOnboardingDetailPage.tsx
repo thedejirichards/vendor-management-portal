@@ -766,6 +766,9 @@ function PartnerSubmissionReview() {
         <VendorAssessmentTab
           ratings={ratings}
           onRate={(paramKey, rating: RatingKey) => setRatings((prev) => ({ ...prev, [paramKey]: rating }))}
+          onApplyRatings={(scenarioRatings) =>
+            setRatings((prev) => ({ ...prev, ...scenarioRatings }))
+          }
           onBack={() => setTab('summary')}
           readOnly={isChecker}
           isFinalTab={!isOrm}

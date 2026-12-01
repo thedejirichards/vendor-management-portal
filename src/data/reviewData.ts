@@ -198,6 +198,15 @@ export function getReviewContributionSections(contributions?: AssessmentContribu
             label: `${criterion.label} — Supporting Comments / Observations`,
             value: assessment?.comments?.trim() || 'Not provided',
           },
+          {
+            label: `${criterion.label} — Residual Risk Rating`,
+            value:
+              ratingOptions.find((option) => option.key === assessment?.residualRiskRating)?.label ?? 'Not rated',
+          },
+          {
+            label: `${criterion.label} — Residual Risk Rating Details`,
+            value: assessment?.residualRiskDetails?.trim() || 'Not provided',
+          },
         )
       }
     }

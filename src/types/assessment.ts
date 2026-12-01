@@ -20,6 +20,8 @@ export interface ORMAssessmentCriterionValue {
   assessment: string
   rating: RatingKey | null
   comments: string
+  residualRiskRating: RatingKey | null
+  residualRiskDetails: string
 }
 
 export type ORMAssessmentCriteriaValues = Record<string, ORMAssessmentCriterionValue>

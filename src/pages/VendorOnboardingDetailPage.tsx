@@ -44,6 +44,7 @@ import {
   areORMAssessmentCriteriaComplete,
   calculateORMAssessmentScore,
   createEmptyORMAssessmentCriteria,
+  createSampleORMAssessmentCriteria,
   updateORMAssessmentCriterion,
 } from '../data/ormAssessmentCriteria'
 import {
@@ -272,6 +273,15 @@ function SubmissionReview() {
     }
   }
 
+  function handleApplyRatings(nextScenarioRatings: Record<string, RatingKey>) {
+    const nextRatings = { ...ratings, ...nextScenarioRatings }
+    setRatings(nextRatings)
+    if (id && currentUser.isReviewer && assessmentUnit === 'icsg') {
+      const complete = riskAssessmentParameters.every((parameter) => nextRatings[parameter.key])
+      saveUnitRiskRating(id, 'icsg', complete ? calculateTotalAssessmentScore(nextRatings) : null)
+    }
+  }
+
   function handleORMCriterionChange(
     criterionKey: string,
     field: keyof ORMAssessmentCriterionValue,
@@ -286,6 +296,15 @@ function SubmissionReview() {
         'orm',
         areORMAssessmentCriteriaComplete(nextValues) ? calculateORMAssessmentScore(nextValues) : null,
       )
+    }
+  }
+
+  function handleFillORMTestData() {
+    const nextValues = createSampleORMAssessmentCriteria()
+    setOrmAssessmentCriteriaValues(nextValues)
+    if (id && currentUser.isReviewer) {
+      saveReviewData(id, { ormAssessmentCriteria: nextValues })
+      saveUnitRiskRating(id, 'orm', calculateORMAssessmentScore(nextValues))
     }
   }
 
@@ -964,6 +983,7 @@ function SubmissionReview() {
           <ORMAssessmentTab
             values={ormAssessmentCriteriaValues}
             onChange={handleORMCriterionChange}
+            onFillTestData={handleFillORMTestData}
             onBack={() => setTab('summary')}
             onNext={() => setTab('riskAssessment')}
             readOnly={isChecker}
@@ -972,6 +992,7 @@ function SubmissionReview() {
           <VendorAssessmentTab
             ratings={ratings}
             onRate={handleRatingChange}
+            onApplyRatings={handleApplyRatings}
             onBack={() => setTab('summary')}
             readOnly={isChecker}
             isFinalTab
